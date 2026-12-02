@@ -116,12 +116,16 @@ object ButtonAccents {
     /** Energy and power networks. */
     const val ENERGY = "energy"
 
+    /** Colours and lights. */
+    const val COLOR = "color"
+
     private val defaults = ConcurrentHashMap(mapOf(
         IO to 0xFF3A7FD0.toInt(),
         UPGRADE to 0xFF3FA34D.toInt(),
         DANGER to 0xFFC0392B.toInt(),
         INFO to 0xFFC9A227.toInt(),
         ENERGY to 0xFF2BB5C9.toInt(),
+        COLOR to 0xFFB04FC8.toInt(),
     ))
 
     /** Every accent's default colour (themes override them). */

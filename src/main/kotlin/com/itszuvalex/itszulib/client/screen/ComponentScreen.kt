@@ -133,7 +133,7 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
 
     /**
      * Panels every screen of this kind gets, after [addComponents]: a side configuration panel when the menu has side
-     * configuration.
+     * configuration, a channel panel with channels, and a colour panel with a colour effect.
      */
     protected open fun defaultPanels(): List<SidePanel> {
         val core = menu as? MenuCore ?: return emptyList()
@@ -143,6 +143,9 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
         }
         core.channels?.let {
             panels += SidePanel(Component.translatable("gui.itszulib.channels.tab"), Component.translatable("gui.itszulib.channels.title"), ChannelPanel(it, menu.containerId), accent = ButtonAccents.INFO)
+        }
+        core.colorEffect?.let {
+            panels += SidePanel(Component.translatable("gui.itszulib.color.tab"), Component.translatable("gui.itszulib.color.title"), ColorEffectPanel(it, menu.containerId), accent = ButtonAccents.COLOR)
         }
         return panels
     }

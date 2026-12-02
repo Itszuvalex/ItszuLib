@@ -151,6 +151,7 @@ abstract class MenuCore(type: MenuType<*>?, containerId: Int, @JvmField val play
         action == ACTION_SIDE_CONFIG -> sideConfig?.handle(data) ?: false
         action in StorageTerminal.ACTIONS -> terminal?.handleAction(player, action, data) ?: false
         action in MenuChannels.ACTIONS -> channels?.handle(action, data) ?: false
+        action in MenuColorEffect.ACTIONS -> colorEffect?.handle(action, data) ?: false
         action < 0 -> false
         else -> handleAction(player, action, data)
     }
@@ -187,6 +188,23 @@ abstract class MenuCore(type: MenuType<*>?, containerId: Int, @JvmField val play
     fun enableChannels(host: () -> IChannelHost?): MenuChannels {
         val created = MenuChannels(player, host)
         channels = created
+        addSync(created.sync)
+        return created
+    }
+
+    /**
+     * Colour effect support, if [enableColorEffect] was called.
+     */
+    var colorEffect: MenuColorEffect? = null
+        private set
+
+    /**
+     * Lets this menu's screen set the colour effect of the block behind [host] (see [MenuColorEffect]; DECISIONS D23): a
+     * colour tab opens beside the screen by default. Call on both sides; the client's [host] may return null.
+     */
+    fun enableColorEffect(host: () -> com.itszuvalex.itszulib.api.color.IColorEffectHost?): MenuColorEffect {
+        val created = MenuColorEffect(host)
+        colorEffect = created
         addSync(created.sync)
         return created
     }

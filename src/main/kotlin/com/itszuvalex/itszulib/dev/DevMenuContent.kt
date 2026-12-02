@@ -48,6 +48,7 @@ class DevMenu(containerId: Int, inventory: Inventory, @JvmField val blockEntity:
                 addSync(MenuSyncs.fluid(blockEntity.tanks, 0))
                 energy = syncEnergy { blockEntity.battery }
                 enableSideConfig(blockEntity)
+                enableColorEffect { blockEntity.color }
             }
             is DevMultiblockBlockEntity -> {
                 addStorageSlots(storage, 80, 35)
