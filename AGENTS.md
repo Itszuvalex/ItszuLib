@@ -63,6 +63,7 @@ src/main/kotlin/com/itszuvalex/itszulib/
 │   ├── Api.kt             Capabilities (COLORABLE), Modules (COLORABLE, ITEM/FLUID_STORAGE, *_STORAGE_CONFIGURABLE,
 │   │                      MULTIBLOCK_MEMBER, MENU; Modules.init()), Components (FRAGMENT_DATA = itszulib:fragment_data),
 │   │                      ModuleCapabilities (registers a BlockEntityCore type's modules + STANDARD NeoForge caps)
+│   ├── color/             ColorEffect (solid/pulse/fade light colours), Hsv, IColorEffectHost (DECISIONS D23)
 │   ├── filter/            ResourceFilter (allow/deny lists), FilterKind(s), FilterActions (click-to-set)
 │   ├── adapters/          Engine-facing interfaces: IModule/Module, IModuleProvider, IBlockEntity, ILevel,
 │   │                      IItemStack, IFluidStack, IBattery, IColorable
@@ -78,7 +79,7 @@ src/main/kotlin/com/itszuvalex/itszulib/
 │                          WrapperResourceHandlerIItemStorage/IFluidStorage, WrapperEnergyHandlerIBattery, WrapperCache)
 ├── client/                ScreenHelpers (fluid tanks, progress bars, tooltips) + ScreenMath; ItszuLibClient (client
 │   │                      registrations); screen/ (ComponentScreen, ScreenComponent, SidePanel, ScreenStyle, gauges,
-│   │                      SideConfigPanel, TechTreeView/NodeTreeView, StorageTerminalView, FilterRow, ThemedButton/ButtonComponent, StatRow, Layout (Row/Column/Grid, TitledPanel, Anchor), ScreenTheme/ScreenThemes, ScreenGrain, ScreenThemeConfig); scene/ (BlockScene*: 3D blocks in a screen). Client only.
+│   │                      SideConfigPanel, ColorEffectPanel, TechTreeView/NodeTreeView, StorageTerminalView, FilterRow, ThemedButton/ButtonComponent, StatRow, Layout (Row/Column/Grid, TitledPanel, Anchor), ScreenTheme/ScreenThemes, ScreenGrain, ScreenThemeConfig); scene/ (BlockScene*: 3D blocks in a screen). Client only.
 │   │                      DECISIONS D12
 ├── core/                  BlockEntityCore, TickableBlockEntityCore, EntityBlockCore, TickableEntityBlockCore,
 │   │                      HorizontalFacing (+ Horizontal/TickableHorizontal block cores), fragment interfaces
@@ -87,11 +88,11 @@ src/main/kotlin/com/itszuvalex/itszulib/
 │   └── frag/              Fragment base classes (BreakBehavior.kt: DROP/KEEP/DISCARD and IBreakContents); FragColorable, FragDropInventory; storage fragments
 │                          (FragItem/Fluid/EnergyStorage, FragSidedConfiguration, FragItem/Fluid/EnergyAutoIO); multiblock fragments
 │                          (FragMultiblockPart, FragMultiblockTickable); FragMenu;
-│                          FragConnectable, FragNetworkedWire
+│                          FragConnectable, FragNetworkedWire; FragColorEffect (+ addColorEffect)
 ├── channel/               Channels (DECISIONS D21): Channel, ChannelScope, ChannelState (pure rules), ChannelManager/Store/Events
 │                          (ItszuLib.CHANNELS), ChannelResources, FragChannel (a block's joins, module Modules.CHANNELS), ChannelUsers
-├── menu/                  MenuCore (slots, shift-click, syncs, syncEnergy/EnergyView, enableSideConfig, enableChannels), MenuSync/MenuSyncs,
-│                          MenuChannels (channel tab logic and view), MenuTextActionPayload,
+├── menu/                  MenuCore (slots, shift-click, syncs, syncEnergy/EnergyView, enableSideConfig, enableChannels, enableColorEffect), MenuSync/MenuSyncs,
+│                          MenuChannels (channel tab logic and view), MenuColorEffect (colour tab), MenuTextActionPayload,
 │                          MenuSyncPayload, MenuActionPayload, MenuSideConfig (SideConfigMode/Modes/Cyclers),
 │                          IMenuHost, BlockMenus, StorageTerminal (enableStorageTerminal: searchable view of an ItemStorageIndex)
 ├── network/               PacketHandler, ItszuLibNetwork (registers ItszuLib's payloads)
@@ -180,6 +181,13 @@ buttons follow the theme too, with a `ButtonAccents` accent (IO, upgrade, danger
 hints (`addStorageSlots(..., hint = stack)`, `SlotLook`) faded into empty slots; `addRequirementSlots` adds slots that collect a wanted stack (`have/need`, nothing taken back out). Anything a screen
 draws outside its image belongs in `ComponentScreen.extraAreas()`, which the JEI plugin reports so JEI's overlays stay
 clear. JEI is a `compileOnly` dependency plus a dev-run `localRuntime` (`-Pjei=false` leaves it out).
+
+### Colour effects
+A colourable block can be a small RGB light (DECISIONS D23): `fragList.addColorEffect(FragColorEffect(source, sourceName))`
+exposes `Modules.COLORABLE` as an `IColorEffectHost` whose colour follows a `ColorEffect` (solid, pulse from black,
+fade between two colours; cycle length; each colour chosen or from the block's own `source`, e.g. a crystal). A menu
+that calls `enableColorEffect { host }` gets the "Col" colour tab (`ColorEffectPanel`). On the client the fragment
+re-tints its chunk section when its colour changes (ten times a second while animated).
 
 ### Networks
 `INetwork`/`TileNetwork` group `INetworkNode`s (by `Loc4`) into server-side networks in `ItszuLib.NETWORK_MANAGER`, ticked from `ServerTickEvent.Pre/Post`. Nodes are found through the network module on the block entity (`TileNetwork#networkModule`). Chunk unloads drop that chunk's nodes as a batch; block entities must re-add their node when they load. Splits explore iteratively.

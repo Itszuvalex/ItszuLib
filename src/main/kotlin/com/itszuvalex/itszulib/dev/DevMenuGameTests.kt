@@ -9,6 +9,9 @@ import com.itszuvalex.itszulib.api.storage.ItemStorageNBT
 import net.minecraft.nbt.CompoundTag
 import com.itszuvalex.itszulib.menu.MenuActionPayload
 import com.itszuvalex.itszulib.menu.MenuCore
+import com.itszuvalex.itszulib.menu.MenuColorEffect
+import com.itszuvalex.itszulib.api.color.ColorEffect
+import com.itszuvalex.itszulib.api.color.ColorMode
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.ContainerInput
 import net.minecraft.core.BlockPos
@@ -48,6 +51,7 @@ object DevMenuGameTests {
         test("sided_config_follows_facing", DevGameTests.EMPTY_1, ::sidedConfigFollowsFacing)
         test("storage_terminal_lists_takes_and_puts", DevGameTests.EMPTY_1, ::storageTerminal)
         test("wire_network_forms_and_splits", DevGameTests.EMPTY_5X3X5, ::wireNetwork)
+        test("color_effect_menu_sets_saves_and_syncs", DevGameTests.EMPTY_1, ::colorEffect)
     }
 
     private fun machine(helper: GameTestHelper, pos: BlockPos = BlockPos.ZERO): DevMachineBlockEntity {
@@ -446,6 +450,47 @@ object DevMenuGameTests {
         helper.assertTrue(server.slots[slot].item.isEmpty, "shift-click emptied the slot")
         server.collectSyncPayload(registries, all = false)
         helper.assertValueEqual(count(server, Items.DIAMOND, custom = true), 1L, "shift-click put it in")
+        helper.succeed()
+    }
+
+    /**
+     * The colour tab's actions set the block's effect (mode, chosen colours, source colours, cycle length clamped), the
+     * block's colour follows it, the effect is saved and loaded, and the menu syncs it with the source colour.
+     */
+    private fun colorEffect(helper: GameTestHelper) {
+        val be = machine(helper)
+        val player = helper.makeMockPlayer(GameType.SURVIVAL)
+        player.setPos(Vec3.atCenterOf(helper.absolutePos(BlockPos.ZERO).above()))
+        val menu = DevMenu(3, player.inventory, be)
+        val registries = helper.level.registryAccess()
+        fun act(action: Int, data: Int) = helper.assertTrue(MenuActionPayload.dispatch(menu, MenuActionPayload(3, action, data), player), "action $action")
+
+        helper.assertTrue(be.getModule(Modules.COLORABLE, null) === be.color, "exposed as the block's colour")
+        helper.assertValueEqual(be.color.getColor().toInt(), DevMachineBlockEntity.SOURCE_COLOR, "starts on the source colour")
+
+        act(MenuColorEffect.ACTION_FIRST, 0x112233)
+        helper.assertValueEqual(be.color.effect.first, 0xFF112233.toInt(), "first colour, made opaque")
+        helper.assertFalse(be.color.effect.firstFromSource, "a chosen colour stops following the source")
+        helper.assertValueEqual(be.color.getColor().toInt(), 0xFF112233.toInt(), "solid colour")
+
+        act(MenuColorEffect.ACTION_MODE, ColorMode.FADE.ordinal)
+        act(MenuColorEffect.ACTION_SECOND, 0xFFFFFF)
+        act(MenuColorEffect.ACTION_PERIOD, 1)
+        helper.assertValueEqual(be.color.effect.period, ColorEffect.MIN_PERIOD, "period clamped")
+        act(MenuColorEffect.ACTION_SOURCE, 2)
+        helper.assertTrue(be.color.effect.secondFromSource && !be.color.effect.firstFromSource, "second from the source")
+        helper.assertValueEqual(be.color.colorAt(0.0)!!, 0xFF112233.toInt(), "a fade starts on the first colour")
+        helper.assertValueEqual(be.color.colorAt(ColorEffect.MIN_PERIOD / 2.0)!!, DevMachineBlockEntity.SOURCE_COLOR, "and reaches the second halfway")
+        helper.assertFalse(MenuActionPayload.dispatch(menu, MenuActionPayload(3, MenuColorEffect.ACTION_MODE, 99), player), "bad mode")
+
+        val loaded = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(be.blockPos, be.blockState, be.saveWithFullMetadata(registries), registries) as DevMachineBlockEntity
+        helper.assertTrue(loaded.color.effect == be.color.effect, "saved and loaded: ${loaded.color.effect}")
+
+        val client = DevMenu(3, player.inventory, DevMachineBlockEntity(be.blockPos, be.blockState))
+        client.applySyncPayload(menu.collectSyncPayload(registries, all = true)!!, registries)
+        val view = client.colorEffect!!.view
+        helper.assertTrue(view.effect == be.color.effect, "synced effect")
+        helper.assertTrue(view.hasSource && view.sourceColor == DevMachineBlockEntity.SOURCE_COLOR, "synced source")
         helper.succeed()
     }
 }

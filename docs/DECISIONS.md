@@ -556,3 +556,28 @@ depend on technologies, only the node looks and tooltips did, so they are split 
 - `TechTreeView` is a `NodeTreeView` over a tech tree (`TechTreeView.model(tree, research)`), with the same
   constructor and behaviour as before.
 
+
+## D23. Colour effects and the colour tab — DECIDED (maintainer's request, 2026-12-02; details proposed)
+
+The maintainer wants colourable blocks to work like small RGB lights, set from a side tab next to IO and power: a
+solid colour, a pulse (black to the colour and back) or a fade between two colours, an adjustable cycle length, a colour
+picker, and the block's own colour (a mod's crystal, say) as a choice.
+
+- `ColorEffect` (`api/color/`) is the pure rule: a `ColorMode` (`SOLID`, `PULSE`, `FADE`), two opaque colours each
+  either chosen or taken from the block's source, and a period in ticks (half a second to five minutes; screens step
+  through `ColorEffect.PERIODS`). `colorAt(time, source)` eases with a cosine; time is the level's game time, so blocks
+  with the same period run in step. Null when a source colour is wanted and there is none. Unit tested, with `Hsv`.
+- `FragColorEffect(source, sourceName)` is the block's colour (`Modules.COLORABLE`, an `IColorEffectHost`), saved and
+  synced as `effect` but not kept on the block's item (that would make every broken machine drop an item with data).
+  Without a source every colour is chosen and the tab hides the source buttons. Its colour is `missing` (by default
+  `Color.TRANSPARENT`) when the source is missing, so tints can fall back to their default.
+- Block tints are baked into chunk meshes. Added with `addColorEffect`, the fragment ticks on the client and asks for
+  its section to be rebuilt when its colour changes, ten times a second while animated and twice a second otherwise.
+  That is a section rebuild per animated section, ten times a second: fine for a room of machines, and the reason a
+  smooth effect on many blocks should be drawn by a block entity renderer from `colorAt(time + partialTick)` instead.
+- `MenuCore.enableColorEffect { host }` syncs a `ColorEffectView` and takes five actions (mode, first, second, source
+  flags, period; ids -20 to -24). `ComponentScreen` adds `ColorEffectPanel` as the "Col" tab (accent `color`): mode
+  buttons, a running preview, colour 1 and 2 with swatches, chosen or from the source, a saturation and brightness
+  square with a hue bar and a hex box, and the cycle length. A picked colour is sent when the click or drag ends.
+- Tested in `DevMenuGameTests` (`color_effect_menu_sets_saves_and_syncs`, on the dev machine, whose "source" is a fixed
+  colour).

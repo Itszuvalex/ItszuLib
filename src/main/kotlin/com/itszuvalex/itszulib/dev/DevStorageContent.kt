@@ -1,5 +1,8 @@
 package com.itszuvalex.itszulib.dev
 
+import com.itszuvalex.itszulib.core.frag.FragColorEffect
+import com.itszuvalex.itszulib.core.frag.addColorEffect
+import com.itszuvalex.itszulib.util.Color
 import com.itszuvalex.itszulib.api.Modules
 import com.itszuvalex.itszulib.api.adapters.ILevel
 import com.itszuvalex.itszulib.ItszuLib
@@ -95,7 +98,12 @@ class DevMachineBlockEntity(pos: BlockPos, state: BlockState) :
         Modules.ENERGY_STORAGE_CONFIGURABLE,
     )
 
+    /** A light colour, with a fixed "source" colour standing in for a mod's crystal or fluid. */
+    @JvmField
+    val color = FragColorEffect({ Color(SOURCE_COLOR) }, Component.literal("From dev"))
+
     init {
+        fragList.addColorEffect(color)
         fragList.addFragment(itemConfig)
         fragList.addFragment(fluidConfig)
         fragList.addFragment(energyConfig)
@@ -114,6 +122,7 @@ class DevMachineBlockEntity(pos: BlockPos, state: BlockState) :
         const val MB_PER_TICK = 100
         const val BATTERY_CAPACITY = 10000.0
         const val ENERGY_PER_TICK = 500
+        const val SOURCE_COLOR = 0xFF33AAFF.toInt()
     }
 }
 
