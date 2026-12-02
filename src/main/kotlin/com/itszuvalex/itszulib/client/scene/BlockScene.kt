@@ -25,7 +25,8 @@ import org.joml.Vector3f
  * Blocks drawn in 3D inside a screen: a NeoForge picture-in-picture element ([BlockSceneRenderer], registered by
  * ItszuLib's client setup). Positions are in blocks relative to the scene's centre, viewed through [rotation] (see
  * [BlockSceneGeometry] for the view space), [scale] GUI pixels per block. Each [BlockSceneBlock] is drawn from its
- * block model, so parts drawn by block entity renderers are missing; [overlays] are flat translucent faces drawn over
+ * block model, so parts drawn by block entity renderers are missing unless the mod adds them
+ * ([BlockSceneBlock.registerExtra]); [overlays] are flat translucent faces drawn over
  * the blocks.
  */
 class BlockSceneRenderState(
@@ -78,13 +79,33 @@ class BlockSceneBlock(val parts: List<BlockStateModelPart>, val tints: IntArray,
             val minecraft = Minecraft.getInstance()
             val parts = mutableListOf<BlockStateModelPart>()
             minecraft.modelManager.blockStateModelSet.get(state).collectParts(level, pos, state, RandomSource.create(pos.asLong()), parts)
-            val tints = minecraft.blockColors.getTintSources(state).map { it.colorInWorld(state, level, pos) or OPAQUE }.toIntArray()
+            var tints = minecraft.blockColors.getTintSources(state).map { it.colorInWorld(state, level, pos) or OPAQUE }.toIntArray()
+            extras[state.block]?.invoke(level, pos, state)?.let { extra ->
+                parts += extra.parts
+                if (extra.tints.isNotEmpty()) tints = extra.tints
+            }
             return BlockSceneBlock(parts, tints, centre, size)
+        }
+
+        private val extras = java.util.concurrent.ConcurrentHashMap<net.minecraft.world.level.block.Block, (ClientLevel, BlockPos, BlockState) -> BlockSceneExtra?>()
+
+        /**
+         * Adds what a block entity renderer draws for [block] to scenes (which draw only block models): model parts in
+         * block space, and the tints their tint indices use (replacing the block's own when not empty). Client only.
+         */
+        @JvmStatic
+        fun registerExtra(block: net.minecraft.world.level.block.Block, extra: (ClientLevel, BlockPos, BlockState) -> BlockSceneExtra?) {
+            extras[block] = extra
         }
 
         private const val OPAQUE = 0xFF000000.toInt()
     }
 }
+
+/**
+ * Parts a block entity renderer draws for a block, for scenes ([BlockSceneBlock.registerExtra]).
+ */
+class BlockSceneExtra(val parts: List<BlockStateModelPart>, val tints: IntArray = IntArray(0))
 
 /**
  * A flat ARGB face of the cube of edge [size] centred at [centre], drawn over the blocks.
