@@ -581,3 +581,6 @@ picker, and the block's own colour (a mod's crystal, say) as a choice.
   square with a hue bar and a hex box, and the cycle length. A picked colour is sent when the click or drag ends.
 - Tested in `DevMenuGameTests` (`color_effect_menu_sets_saves_and_syncs`, on the dev machine, whose "source" is a fixed
   colour).
+- Scenes (`BlockSceneBlock`, the side configuration panel's 3D view) draw block models only. A mod that draws part
+  of a block with a renderer (a light layer, say) adds it with `BlockSceneBlock.registerExtra(block) { level, pos,
+  state -> BlockSceneExtra(parts, tints) }` (2026-12-02).
