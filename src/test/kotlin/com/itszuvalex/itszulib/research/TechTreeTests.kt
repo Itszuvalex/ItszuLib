@@ -182,4 +182,12 @@ class TechTreeTests {
         Assertions.assertEquals(0.0, TechTreeGeometry.clampPan(-30.0, 300, 200))
         Assertions.assertEquals(100.0, TechTreeGeometry.clampPan(500.0, 300, 200))
     }
+
+    @Test
+    fun ExclusiveLinks_ChainEachGroupTopToBottom() {
+        val at = { x: Float, y: Float -> TechTreeLayout.Point(x, y) }
+        val layout = TechTreeLayout.Result(mapOf(id("low") to at(1f, 2f), id("top") to at(1f, 0f), id("mid") to at(1f, 1f), id("alone") to at(2f, 0f), id("free") to at(0f, 0f)), emptyList())
+        val groups = mapOf(id("low") to "g", id("top") to "g", id("mid") to "g", id("alone") to "h", id("free") to null, id("not_laid_out") to "g")
+        Assertions.assertEquals(listOf(id("top") to id("mid"), id("mid") to id("low")), TechTreeGeometry.exclusiveLinks(layout, groups))
+    }
 }

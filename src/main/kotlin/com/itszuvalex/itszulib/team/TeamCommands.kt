@@ -20,7 +20,8 @@ import net.minecraft.server.players.NameAndId
 import java.util.UUID
 
 /**
- * `/itszulib team ...` for players, and `/itszulib research unlock|progress|resource|deliver|queue|unqueue ...` for operators. A basic interface over
+ * `/itszulib team ...` for players, and `/itszulib research unlock|progress|resource|deliver|queue|unqueue ...` and
+ * `/itszulib knowledge list|learn|forget ...` for operators. A basic interface over
  * [TeamState]'s operations; refused requests report the rule's message and change nothing.
  */
 object TeamCommands {
@@ -108,6 +109,13 @@ object TeamCommands {
                                 ),
                             ),
                         ),
+                )
+                .then(
+                    Commands.literal("knowledge")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(Commands.literal("list").then(Commands.argument("player", EntityArgument.player()).executes(::knowledgeList)))
+                        .then(Commands.literal("learn").then(knowledgeArguments { knowledge(it, true) }))
+                        .then(Commands.literal("forget").then(knowledgeArguments { knowledge(it, false) })),
                 ),
         )
     }
@@ -214,6 +222,35 @@ object TeamCommands {
         if (!changed) return fail(ctx, if (add) "Nothing to queue for $id (unknown, researched, unreachable or already queued)." else "$id is not queued.")
         val queue = ItszuLib.TEAMS.state.team(team.id)?.get(Research.TYPE)?.queue.orEmpty()
         ctx.source.sendSuccess({ Component.literal("Team ${team.name}'s research queue: ${queue.joinToString().ifEmpty { "empty" }}") }, true)
+        return 1
+    }
+
+    private fun knowledgeArguments(run: (CommandContext<CommandSourceStack>) -> Int) =
+        Commands.argument("player", EntityArgument.player()).then(
+            Commands.argument("category", IdentifierArgument.id()).then(Commands.argument("id", IdentifierArgument.id()).executes { run(it) }),
+        )
+
+    private fun knowledgeList(ctx: CommandContext<CommandSourceStack>): Int {
+        val team = ItszuLib.TEAMS.state.teamOf(EntityArgument.getPlayer(ctx, "player").uuid) ?: return fail(ctx, "That player is not in a team yet.")
+        val knowledge = team[Knowledge.TYPE]
+        val lines = (knowledge.known.keys + knowledge.counts.keys).sorted().map { category ->
+            val ids = (knowledge.known(category) + knowledge.counts[category].orEmpty().keys).sorted()
+            "  $category: " + ids.joinToString { id ->
+                val count = knowledge.count(category, id)
+                "$id" + (if (count > 0) " x$count" else "") + (if (knowledge.knows(category, id)) "" else " (not known)")
+            }
+        }
+        ctx.source.sendSuccess({ Component.literal((listOf("Team ${team.name} knows${if (lines.isEmpty()) " nothing yet." else ":"}") + lines).joinToString("\n")) }, false)
+        return 1
+    }
+
+    private fun knowledge(ctx: CommandContext<CommandSourceStack>, learn: Boolean): Int {
+        val category = IdentifierArgument.getId(ctx, "category")
+        val id = IdentifierArgument.getId(ctx, "id")
+        val team = ItszuLib.TEAMS.state.teamOf(EntityArgument.getPlayer(ctx, "player").uuid) ?: return fail(ctx, "That player is not in a team yet.")
+        val changed = if (learn) TeamKnowledge.learn(ctx.source.server, team.id, category, id) else TeamKnowledge.forget(team.id, category, id)
+        if (!changed) return fail(ctx, "Team ${team.name} ${if (learn) "already knows" else "does not know"} $id ($category).")
+        ctx.source.sendSuccess({ Component.literal("Team ${team.name} ${if (learn) "learned" else "forgot"} $id ($category).") }, true)
         return 1
     }
 

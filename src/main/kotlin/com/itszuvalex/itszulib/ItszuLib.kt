@@ -3,6 +3,7 @@ package com.itszuvalex.itszulib
 import com.itszuvalex.itszulib.api.Components
 import com.itszuvalex.itszulib.api.Modules
 import com.itszuvalex.itszulib.api.adapters.ILevel
+import com.itszuvalex.itszulib.api.match.MatcherIndex
 import com.itszuvalex.itszulib.api.multiblock.MultiblockManager
 import com.itszuvalex.itszulib.api.multiblock.VanillaChunkTickets
 import com.itszuvalex.itszulib.api.utility.ChunkCoord
@@ -14,6 +15,7 @@ import net.neoforged.api.distmarker.Dist
 import com.itszuvalex.itszulib.network.ItszuLibNetwork
 import com.itszuvalex.itszulib.research.TechTree
 import com.itszuvalex.itszulib.util.DevEnvironmentCondition
+import com.itszuvalex.itszulib.team.Knowledge
 import com.itszuvalex.itszulib.team.Research
 import com.itszuvalex.itszulib.team.TeamDataTypes
 import com.itszuvalex.itszulib.channel.ChannelEvents
@@ -69,9 +71,11 @@ object ItszuLib {
         MOD_BUS.addListener(ItszuLibNetwork::register)
         VanillaChunkTickets.register(MOD_BUS)
         TeamDataTypes.register(Research.TYPE)
+        TeamDataTypes.register(Knowledge.TYPE)
         TeamEvents.register()
         ChannelEvents.register()
         TechTree.register(MOD_BUS)
+        MatcherIndex.register()
         DevEnvironmentCondition.register(MOD_BUS)
 
         if (FMLEnvironment.getDist() == Dist.CLIENT) ItszuLibClient.register(MOD_BUS)

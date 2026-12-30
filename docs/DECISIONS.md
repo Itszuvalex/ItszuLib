@@ -584,3 +584,23 @@ picker, and the block's own colour (a mod's crystal, say) as a choice.
 - Scenes (`BlockSceneBlock`, the side configuration panel's 3D view) draw block models only. A mod that draws part
   of a block with a renderer (a light layer, say) adds it with `BlockSceneBlock.registerExtra(block) { level, pos,
   state -> BlockSceneExtra(parts, tints) }` (2026-12-02).
+
+## D24. Data registries, matchers, area sweeps and team knowledge — PROPOSED details (maintainer's request, 2026-12-30)
+
+Femtocraft's hives (its DECISIONS D29) need several pieces that are not about hives, so they are here:
+
+- `DataRegistry` (`api/data/`): technologies and Femtocraft's talents repeated the same code (register a synced datapack
+  registry, build a rules object per registry, log its problems at server start). Technologies now use it. Rules are
+  cached per registry instance rather than only for the last one asked for: in single player the server's and the
+  client's registries alternate, which rebuilt the rules on every switch.
+- `Matcher` and `MatcherIndex` (`api/match/`): which datapack entry is about a block, entity type or item. An id beats a
+  tag; among equals the lowest entry id wins, and `ties()` reports it. Matchers hold plain ids rather than registry
+  holders, so an entry naming a mod that is not installed is a logged problem and not a world that fails to load.
+  Answers are remembered until `TagsUpdatedEvent`, since `/reload` changes tags but not datapack registries. A tag that
+  does not exist cannot be told from an empty one and is not reported.
+- `AreaSweep` (`api/utility/`): steps through a cube or sphere in a scattered order made from a stride that shares no
+  factor with the volume, so it needs no stored list; it saves its place and never loads chunks.
+- `Knowledge` (`team/`): ids a team has learned, by category, and counts. Team data like `Research`: joining unions what
+  is known and keeps the larger counts. `/itszulib knowledge list|learn|forget` for testing.
+- `NodeTreeView`: `NodeLook.requirements` (icons with numbers under the node, green or red, repeated in the tooltip) and
+  `exclusiveGroup` (a dashed bracket beside nodes of which only one can be had).

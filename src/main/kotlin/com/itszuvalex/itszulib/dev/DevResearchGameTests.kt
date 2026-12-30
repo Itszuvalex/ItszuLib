@@ -4,11 +4,20 @@ import com.itszuvalex.itszulib.ItszuLib
 import com.itszuvalex.itszulib.research.TechTree
 import com.itszuvalex.itszulib.research.TechnologyResearchedEvent
 import com.itszuvalex.itszulib.research.TechnologyState
+import com.itszuvalex.itszulib.api.match.Matcher
+import com.itszuvalex.itszulib.api.match.MatcherIndex
+import com.itszuvalex.itszulib.team.Knowledge
+import com.itszuvalex.itszulib.team.KnowledgeLearnedEvent
 import com.itszuvalex.itszulib.team.Research
+import com.itszuvalex.itszulib.team.TeamCodec
+import com.itszuvalex.itszulib.team.TeamKnowledge
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.entity.EntityType
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.GameType
 import net.neoforged.neoforge.common.NeoForge
 import java.util.UUID
@@ -29,6 +38,7 @@ object DevResearchGameTests {
     private val DEV_POWER = dev("dev_power")
 
     private val researched = ArrayList<Pair<UUID, Identifier>>()
+    private val learned = ArrayList<Pair<UUID, Identifier>>()
     private val moves = ArrayList<com.itszuvalex.itszulib.team.MembershipChange>()
 
     private fun dev(path: String) = Identifier.fromNamespaceAndPath(ItszuLib.ID, path)
@@ -42,6 +52,9 @@ object DevResearchGameTests {
         test("tech_tree_queue_focus_follows_research", ::queue)
         test("team_moves_post_membership_events", ::membership)
         test("tech_tree_resources_items_and_rewards", ::requirements)
+        NeoForge.EVENT_BUS.addListener { e: KnowledgeLearnedEvent -> learned += e.team to e.id }
+        test("team_knowledge_learns_counts_and_saves", ::knowledge)
+        test("matchers_find_blocks_entities_and_items_by_tag", ::matchers)
     }
 
     private fun teamOf(helper: GameTestHelper): Pair<Player, UUID> {
@@ -65,7 +78,7 @@ object DevResearchGameTests {
         helper.assertValueEqual(layout.positions.size, 6, "laid out")
         val requirements = techs[REQUIREMENTS]!!
         helper.assertValueEqual(requirements.resources, mapOf(DEV_POWER to 100L), "resources")
-        helper.assertTrue(requirements.items.single().count() == 4 && requirements.items.single().ingredient().test(net.minecraft.world.item.ItemStack(Items.IRON_INGOT)), "items")
+        helper.assertTrue(requirements.items.single().count() == 4 && requirements.items.single().ingredient().test(ItemStack(Items.IRON_INGOT)), "items")
         helper.assertTrue(requirements.rewards.single().item().value() === Items.DIAMOND, "rewards")
         helper.assertTrue(layout.edges.any { it.from == ROOT && it.to == FAR && it.waypoints.isNotEmpty() }, "skip link has waypoints")
         helper.succeed()
@@ -106,7 +119,7 @@ object DevResearchGameTests {
         helper.assertFalse(research().has(REQUIREMENTS), "points alone do not unlock")
         helper.assertValueEqual(TechTree.addResource(server, team, REQUIREMENTS, dev("other"), 10), 0L, "a resource it does not need")
         helper.assertValueEqual(TechTree.addResource(server, team, REQUIREMENTS, DEV_POWER, 150), 100L, "resource up to its amount")
-        val stacks = listOf(net.minecraft.world.item.ItemStack(Items.IRON_INGOT, 3), net.minecraft.world.item.ItemStack(Items.GOLD_INGOT, 5), net.minecraft.world.item.ItemStack(Items.IRON_INGOT, 5))
+        val stacks = listOf(ItemStack(Items.IRON_INGOT, 3), ItemStack(Items.GOLD_INGOT, 5), ItemStack(Items.IRON_INGOT, 5))
         helper.assertValueEqual(TechTree.deliverFrom(server, team, REQUIREMENTS, stacks), 4, "items taken")
         helper.assertValueEqual(stacks.map { it.count }, listOf(0, 5, 4), "matching stacks shrunk")
         helper.assertTrue(research().has(REQUIREMENTS), "unlocked once everything is in")
@@ -171,6 +184,50 @@ object DevResearchGameTests {
         helper.assertTrue(TechTree.isResearched(player, BRANCH), "branch researched")
         helper.assertValueEqual(state(SECRET), TechnologyState.AVAILABLE, "secret revealed")
         helper.assertValueEqual(state(FAR), TechnologyState.LOCKED, "far still needs secret")
+        helper.succeed()
+    }
+
+    private fun knowledge(helper: GameTestHelper) {
+        val (player, team) = teamOf(helper)
+        val category = dev("dev_books")
+        val book = dev("dev_book")
+        val server = helper.level.server
+        helper.assertTrue(TeamKnowledge.learn(server, team, category, book), "learned")
+        helper.assertTrue(!TeamKnowledge.learn(server, team, category, book), "only once")
+        helper.assertValueEqual(learned.count { it == team to book }, 1, "one event")
+        TeamKnowledge.count(team, category, book)
+        TeamKnowledge.count(team, category, book)
+        helper.assertTrue(TeamKnowledge.knows(player, category, book), "the player's team knows it")
+        val ops = helper.level.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE)
+        val saved = TeamCodec.decodeTeam(TeamCodec.encodeTeam(ItszuLib.TEAMS.state.team(team)!!, ops), ops)
+        helper.assertValueEqual(saved[Knowledge.TYPE].count(category, book), 2, "count saved with the team")
+        helper.assertTrue(saved[Knowledge.TYPE].knows(category, book), "knowledge saved with the team")
+        helper.assertTrue(TeamKnowledge.forget(team, category, book) && !TeamKnowledge.knows(player, category, book), "forgotten")
+        helper.succeed()
+    }
+
+    private fun matchers(helper: GameTestHelper) {
+        fun mc(path: String) = Identifier.withDefaultNamespace(path)
+        val index = MatcherIndex(mapOf(
+            dev("wheat") to Matcher(blocks = listOf(mc("wheat")), items = listOf(mc("wheat"))),
+            dev("crops") to Matcher(blockTags = listOf(mc("crops"))),
+            dev("skeletons") to Matcher(entityTags = listOf(mc("skeletons"))),
+            dev("planks") to Matcher(itemTags = listOf(mc("planks"))),
+        )) { it }
+        fun MatcherIndex.Match<*>?.name() = this?.id?.path ?: "none"
+        helper.assertValueEqual(index.forBlock(Blocks.WHEAT.defaultBlockState()).name(), "wheat", "direct over its tag")
+        helper.assertValueEqual(index.forBlock(Blocks.CARROTS.defaultBlockState()).name(), "crops", "by tag")
+        helper.assertValueEqual(index.forBlock(Blocks.STONE.defaultBlockState()).name(), "none", "no match")
+        helper.assertValueEqual(index.forBlock(Blocks.STONE.defaultBlockState()).name(), "none", "remembered")
+        helper.assertValueEqual(index.forEntity(EntityType.SKELETON).name(), "skeletons", "entity by tag")
+        helper.assertValueEqual(index.forEntity(EntityType.COW).name(), "none", "other entity")
+        helper.assertValueEqual(index.forItem(ItemStack(Items.OAK_PLANKS)).name(), "planks", "item by tag")
+        helper.assertValueEqual(index.forItem(ItemStack.EMPTY).name(), "none", "empty stack")
+        helper.assertValueEqual(index.ties(), emptyList<String>(), "no ties")
+        val tied = MatcherIndex(mapOf(dev("b") to Matcher(blocks = listOf(mc("dirt"))), dev("a") to Matcher(blocks = listOf(mc("dirt"))))) { it }
+        helper.assertValueEqual(tied.forBlock(Blocks.DIRT.defaultBlockState()).name(), "a", "lowest id")
+        helper.assertTrue(tied.ties().single().contains("minecraft:dirt"), "tie reported: ${tied.ties()}")
+        helper.assertValueEqual(Matcher(blocks = listOf(mc("dirt"), mc("no_such_block"))).problems(), listOf("unknown block minecraft:no_such_block"), "unknown ids")
         helper.succeed()
     }
 }

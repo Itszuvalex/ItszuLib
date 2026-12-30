@@ -1,9 +1,9 @@
 package com.itszuvalex.itszulib.research
 
 import com.itszuvalex.itszulib.ItszuLib
+import com.itszuvalex.itszulib.api.data.DataRegistry
 import com.itszuvalex.itszulib.team.ClientTeam
 import com.itszuvalex.itszulib.team.Research
-import com.mojang.logging.LogUtils
 import net.minecraft.core.Registry
 import net.minecraft.core.RegistryAccess
 import net.minecraft.resources.Identifier
@@ -20,8 +20,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent
 import net.neoforged.bus.api.Event
 import net.neoforged.bus.api.IEventBus
 import net.neoforged.neoforge.common.NeoForge
-import net.neoforged.neoforge.event.server.ServerStartedEvent
-import net.neoforged.neoforge.registries.DataPackRegistryEvent
 import java.util.UUID
 
 /**
@@ -238,35 +236,20 @@ object TechTree {
     @JvmField
     val KEY: ResourceKey<Registry<Technology>> = ResourceKey.createRegistryKey(Identifier.fromNamespaceAndPath(ItszuLib.ID, "technology"))
 
-    private val LOGGER = LogUtils.getLogger()
+    private val TECHNOLOGIES = DataRegistry(KEY, Technology.CODEC, rules = ::Technologies, problems = { techs, _ -> techs.problems() })
 
     @JvmStatic
     fun register(modBus: IEventBus) {
-        modBus.addListener { event: DataPackRegistryEvent.NewRegistry -> event.dataPackRegistry(KEY, Technology.CODEC, Technology.CODEC) }
-        NeoForge.EVENT_BUS.addListener { event: ServerStartedEvent ->
-            of(event.server.registryAccess()).problems().forEach { LOGGER.error("Tech tree: {}", it) }
-        }
+        TECHNOLOGIES.register(modBus, "Tech tree")
         NeoForge.EVENT_BUS.addListener { event: PlayerEvent.PlayerLoggedInEvent -> (event.entity as? ServerPlayer)?.let(::claimRewards) }
         NeoForge.EVENT_BUS.addListener { event: TeamMembershipChangedEvent -> event.server.playerList.getPlayer(event.player)?.let(::claimRewards) }
     }
 
-    private var cachedRegistry: Registry<Technology>? = null
-    private var cached: Technologies = Technologies.EMPTY
-
     /**
-     * The technologies in [access] (the server's, or a client level's). Rebuilt only when the registry changes.
+     * The technologies in [access] (the server's, or a client level's). Built once per registry.
      */
     @JvmStatic
-    fun of(access: RegistryAccess): Technologies {
-        val registry = access.lookup(KEY).orElse(null) ?: return Technologies.EMPTY
-        synchronized(this) {
-            if (registry !== cachedRegistry) {
-                cached = Technologies(registry.entrySet().associate { it.key.identifier() to it.value })
-                cachedRegistry = registry
-            }
-            return cached
-        }
-    }
+    fun of(access: RegistryAccess): Technologies = TECHNOLOGIES.of(access)
 
     /**
      * [player]'s team's research: from the server's teams, or on the client from the synced copy of the local
