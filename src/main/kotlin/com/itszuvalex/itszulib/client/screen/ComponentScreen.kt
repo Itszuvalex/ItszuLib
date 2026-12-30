@@ -203,6 +203,8 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
         super.init()
         // Centre the image, the tabs and the open panel together, so the panel stays on screen.
         if (panels.isNotEmpty()) {
+            // A layout has no width until it is measured, which is not before it is first opened.
+            openPanel?.component?.measure(this)
             val extra = TAB_SIZE + TAB_GAP + (openPanel?.component?.width ?: 0)
             leftPos = maxOf(0, (width - imageWidth - extra) / 2)
         }
