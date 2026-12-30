@@ -29,17 +29,11 @@ Mod metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml` 
 
 ## Machine notes
 
-Machine-specific JDK settings go in the user-level `~/.gradle/gradle.properties` (or `$GRADLE_USER_HOME/gradle.properties`), never in the project's `gradle.properties`. NixOS can't run the generic-Linux JDKs Gradle downloads, so point it at Nix JDKs there:
-
-```properties
-org.gradle.java.home=/home/cchharris/.gradle/jdks/jdk25
-org.gradle.java.installations.paths=/home/cchharris/.gradle/jdks/jdk25,/home/cchharris/.gradle/jdks/jdk21
-org.gradle.java.installations.auto-download=false
-```
+Machine-specific JDK settings go in the user-level `~/.gradle/gradle.properties` (or `$GRADLE_USER_HOME/gradle.properties`), never in the project's `gradle.properties`. NixOS can't run the generic-Linux JDKs Gradle downloads; there the dev shell below provides both JDKs, so nothing is needed in that file.
 
 On the maintainer's Windows machine `GRADLE_USER_HOME` is under scoop (`~/scoop/apps/gradle/current/.gradle`), not `~/.gradle`.
 
-On NixOS, run Gradle inside the repo's dev shell (`flake.nix`): `nix develop`, or direnv with a local `.envrc` containing `use flake` (`.envrc` is not committed). It puts JDK 25 on `PATH`/`JAVA_HOME` and the native libraries the dev client loads on `LD_LIBRARY_PATH`. Without it, `runClient` fails with `GLX: Failed to load GLX`, because NixOS keeps the GPU drivers in `/run/opengl-driver/lib` with no GL dispatcher on the loader path. Other platforms ignore the flake.
+On NixOS, or any x86-64 Linux with Nix and no Java, run Gradle inside the repo's dev shell (`flake.nix`): `nix develop`, or direnv, whose committed `.envrc` loads it once you `direnv allow` (it does nothing where Nix is missing). It puts JDK 25 on `PATH`/`JAVA_HOME` and the native libraries the dev client loads on `LD_LIBRARY_PATH`, and names JDK 25 and 21 in `JDK_25`/`JDK_21`, where Gradle finds them (`org.gradle.java.installations.fromEnv` in `gradle.properties`; unset elsewhere, and then ignored). Without it, `runClient` fails on NixOS with `GLX: Failed to load GLX`, because NixOS keeps the GPU drivers in `/run/opengl-driver/lib` with no GL dispatcher on the loader path. Other platforms ignore the flake.
 
 ## Documentation
 

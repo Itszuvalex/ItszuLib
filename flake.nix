@@ -33,12 +33,16 @@
     in {
       devShells.${system}.default = pkgs.mkShell {
         packages = [
-          # Starts gradlew. The JDK 25 and 21 toolchains the build uses are found through
-          # org.gradle.java.installations.paths in ~/.gradle/gradle.properties (AGENTS.md, Machine notes).
+          # Starts gradlew and compiles the mod.
           pkgs.jdk25
         ];
 
         JAVA_HOME = "${pkgs.jdk25}";
+        # The JDK toolchains the build uses (21 is for NeoForge's tooling), found by Gradle through
+        # org.gradle.java.installations.fromEnv in gradle.properties.
+        JDK_25 = "${pkgs.jdk25}";
+        JDK_21 = "${pkgs.jdk21}";
+
         LD_LIBRARY_PATH = "${pkgs.lib.makeLibraryPath libs}:/run/opengl-driver/lib";
       };
     };

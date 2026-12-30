@@ -14,6 +14,19 @@ menus and screens, teams, crash-safe server data and tech trees. It knows nothin
 `AGENTS.md` covers building, testing and the API in detail; `docs/DECISIONS.md` records why things are the way they
 are.
 
+## Build and run it
+
+```bash
+git clone https://github.com/Itszuvalex/ItszuLib
+cd ItszuLib
+direnv allow             # once; or run `nix develop`
+./gradlew runClient      # dev client; or build, runGameTestServer
+```
+
+With [Nix](https://nixos.org/download) nothing else has to be installed: the dev shell in `flake.nix` brings the JDKs
+and libraries, and [direnv](https://direnv.net) loads it on entering the folder. Without Nix, install a JDK 17 or newer
+instead; Gradle downloads the JDKs the build uses.
+
 ## What it adds
 
 ### Block entities built from fragments
