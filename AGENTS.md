@@ -64,6 +64,8 @@ src/main/kotlin/com/itszuvalex/itszulib/
 │   │                      MULTIBLOCK_MEMBER, MENU; Modules.init()), Components (FRAGMENT_DATA = itszulib:fragment_data),
 │   │                      ModuleCapabilities (registers a BlockEntityCore type's modules + STANDARD NeoForge caps)
 │   ├── color/             ColorEffect (solid/pulse/fade light colours), Hsv, IColorEffectHost (DECISIONS D23)
+│   ├── data/              DataRegistry: a datapack registry read through a cached rules object (DECISIONS D24)
+│   ├── match/             Matcher (blocks, entity types, items by id or tag), MatcherIndex (most specific entry for one)
 │   ├── filter/            ResourceFilter (allow/deny lists), FilterKind(s), FilterActions (click-to-set)
 │   ├── adapters/          Engine-facing interfaces: IModule/Module, IModuleProvider, IBlockEntity, ILevel,
 │   │                      IItemStack, IFluidStack, IBattery, IColorable
@@ -72,7 +74,7 @@ src/main/kotlin/com/itszuvalex/itszulib/
 │   ├── storage/           IItemStorage and IFluidStorage + implementations (Array, Slice, Aggregate, NBT, Dynamic,
 │   │                      Window, ResourceHandler-backed); indexed storages and cross-storage indexes (IndexedStorages.kt),
 │   │                      search (StorageSearch.kt); IBattery implementations
-│   ├── utility/           Loc4 (+Level/ILevel/Indirect), ChunkCoord, LocationTracker, DirectionUtil, module
+│   ├── utility/           Loc4 (+Level/ILevel/Indirect), ChunkCoord, AreaSweep (scans an area a few positions a tick), LocationTracker, DirectionUtil, module
 │   │                      capability maps, IScopedSerialization + NBTSerializationScope, Overideable, sided holders
 │   └── wrappers/          Vanilla/NeoForge <-> ItszuLib adapters (WrapperLevel, WrapperBlockEntity,
 │                          WrapperVanillaItemStack/FluidStack, WrapperContainerIItemStorage,
@@ -100,9 +102,10 @@ src/main/kotlin/com/itszuvalex/itszulib/
 │                          ServerStores (server lifecycle)
 ├── research/              Tech trees: Technology (datapack registry itszulib:technology), Technologies (rules),
 │                          TechTree (registry, team progress and queue, gating, TechnologyResearchedEvent), TechTreeLayout
-├── team/                  Teams and per-team data: Team/TeamState (rules + invariants), TeamDataType + Research,
+├── team/                  Teams and per-team data: Team/TeamState (rules + invariants), TeamDataType + Research, Knowledge + TeamKnowledge,
 │                          TeamCodec, TeamStore (file persistence), TeamManager, TeamNetwork (sync + lifecycle),
-│                          TeamCommands (/itszulib team, /itszulib research unlock|progress|resource|deliver|queue|unqueue)
+│                          TeamCommands (/itszulib team, /itszulib research unlock|progress|resource|deliver|queue|unqueue,
+│                          /itszulib knowledge list|learn|forget)
 ├── compat/jei/            Optional JEI plugin: keeps JEI's overlays clear of ComponentScreen side panels (loads only
 │                          with JEI)
 ├── dev/                   Dev-only blocks, menu, screen and game tests (never registered in production)
@@ -204,6 +207,18 @@ For server data that must not be lost, use `store/` rather than `SavedData` (DEC
 
 ### Tech trees
 Technologies are a synced datapack registry, `itszulib:technology` (`data/<ns>/itszulib/technology/<path>.json`: `tree`, `prerequisites`, `cost`, `icon`, optional `name`, `description`, `position`, `hidden`, `unlocked_by_default`, `resources`, `items`, `rewards`). Research is per team (`Research` team data). `TechTree.of(registryAccess)` gives the `Technologies` (rules: `state` is RESEARCHED, AVAILABLE when every prerequisite is researched, LOCKED, or HIDDEN; `problems()`; `layout(tree)`). Mods produce progress and call `TechTree.addProgress(server, team, id, amount)` (returns what it used; unlocks once every requirement is met and posts `TechnologyResearchedEvent`) in batches, since each change syncs the team; a technology may also need `resources` (`TechTree.addResource`) and `items` (`TechTree.deliver(server, team, id, stacks)` takes `IItemStack`s and shrinks them, `deliverFrom` vanilla stacks; the rule itself is the pure `Technologies.deliver`, unit tested on `TestableIItemStack`), and its item `rewards` go to each member once (`TechTree.claimRewards`, run at unlock, login and team change); gate with `TechTree.isResearched(player, id)` on either side. Teams keep a research queue (`Research.queue`): `TechTree.queue(server, team, id)` appends the technology after its missing prerequisites, `unqueue` removes it with what needs it, and `TechTree.focus(server, team, tree)` is the first queued technology of a tree that is available, for machines that research whatever the team chose. Draw a tree with `TechTreeView` in a `ComponentScreen` (queue badges; `onSelect` on click, `onAlternate` on right-click). `TechTreeView` is a `NodeTreeView` over its technologies: a mod draws any other tree (skills, talents) with `NodeTreeView` and a `NodeTreeModel` (a `TechTreeLayout.layoutGraph` of its prerequisites, a `NodeLook` per node, tooltips; DECISIONS D22). Data meant only for dev runs takes `"neoforge:conditions": [{"type": "itszulib:dev_environment"}]`. See DECISIONS D13.
+
+### Data registries, matchers, area sweeps and team knowledge
+For content defined in datapacks (DECISIONS D24): `DataRegistry(key, codec, rules = ::MyRules, problems = { rules, access -> ... })`
+registers a synced datapack registry (`register(modBus, "Log name")`), gives the immutable rules object built from its
+entries (`of(registryAccess)`, cached per registry) and logs `problems` at server start; `TechTree` uses it. Entries
+about blocks, entities or items hold a `Matcher` (`blocks`, `block_tags`, `entities`, `entity_tags`, `items`,
+`item_tags`), and a `MatcherIndex(entries) { it.match }` finds the entry for one: a direct id beats a tag, then the lowest
+entry id; `ties()` and `Matcher.problems()` are for the registry's `problems`. `AreaSweep(radius, shape)` visits the positions
+around a block a few per call, scattered over the area, without loading chunks. `TeamKnowledge.learn/knows/count` keeps ids
+a team has learned, by category (team data `itszulib:knowledge`), and posts `KnowledgeLearnedEvent` the first time.
+`NodeLook.requirements` draws icon-and-number needs under a tree node, and `exclusiveGroup` joins nodes that exclude
+each other with a dashed bracket.
 
 ### Engine seams for testing
 `ILevel`, `IBlockEntity`, `IItemStack` and `Overideable` let logic be unit tested without a game. Tests use `TestableLevel`, `TestableIItemStack`, `TestableLoc4`, `TestableNetwork*`, `TestableFragmentHost`; `MCAssert.failVanillaClass` marks methods tests must not reach.

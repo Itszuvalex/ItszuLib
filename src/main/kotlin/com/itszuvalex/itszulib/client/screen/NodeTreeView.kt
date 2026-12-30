@@ -1,6 +1,7 @@
 package com.itszuvalex.itszulib.client.screen
 
 import com.itszuvalex.itszulib.research.TechTreeLayout
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.MouseButtonEvent
@@ -13,14 +14,24 @@ enum class NodeState { DONE, AVAILABLE, LOCKED }
 
 /**
  * How a node is drawn: its [icon] in a frame for its [state], a bar under it filled to [progress] (0 to 1; drawn while
- * available and above 0), and a [badge] at its top right (e.g. a queue place), if any.
+ * available and above 0), a [badge] at its top right (e.g. a queue place), if any, and a row of [requirements] under it
+ * (over the progress bar), which the view also adds to the node's tooltip. Nodes that share an [exclusiveGroup] are
+ * joined by a dashed bracket: only one of them can be had.
  */
 data class NodeLook @JvmOverloads constructor(
     val icon: ItemStack,
     val state: NodeState,
     val progress: Float = 0f,
     val badge: String? = null,
+    val requirements: List<NodeRequirement> = emptyList(),
+    val exclusiveGroup: String? = null,
 )
+
+/**
+ * Something a node needs besides the nodes before it: a small [icon] and [text] (keep it to a number), green once [met]
+ * and red until then. [name] is what the tooltip calls it.
+ */
+data class NodeRequirement(val icon: ItemStack, val text: String, val met: Boolean, val name: Component)
 
 /**
  * What a [NodeTreeView] shows: a laid-out graph ([TechTreeLayout.layoutGraph]), each node's look (null hides it and its
@@ -96,6 +107,7 @@ open class NodeTreeView @JvmOverloads constructor(
             if (edge.to !in looks) continue
             drawEdge(graphics, layout, edge, if (from.state == NodeState.DONE) EDGE_DONE else EDGE)
         }
+        for ((a, b) in TechTreeGeometry.exclusiveLinks(layout, looks.mapValues { it.value.exclusiveGroup })) drawExclusive(graphics, layout, a, b)
         val chosen = selected()
         for ((id, look) in looks) {
             val point = layout.positions.getValue(id)
@@ -126,11 +138,15 @@ open class NodeTreeView @JvmOverloads constructor(
                 graphics.text(font, label, bx + 1, by + 1, BADGE_TEXT, false)
             }
         }
+        if (looks.values.any { it.requirements.isNotEmpty() }) {
+            graphics.nextStratum()
+            for ((id, look) in looks) drawRequirements(graphics, layout.positions.getValue(id), look.requirements, host)
+        }
         graphics.disableScissor()
 
         if (!pressed && contains(mouseX.toDouble(), mouseY.toDouble())) {
             val hovered = TechTreeGeometry.nodeAt(layout, looks.keys, panX, panY, (mouseX - x).toDouble(), (mouseY - y).toDouble())
-            if (hovered != null) graphics.setTooltipForNextFrame(host.hostFont, model.tooltip(hovered), java.util.Optional.empty(), mouseX, mouseY)
+            if (hovered != null) graphics.setTooltipForNextFrame(host.hostFont, model.tooltip(hovered) + requirementLines(looks.getValue(hovered)), java.util.Optional.empty(), mouseX, mouseY)
         }
     }
 
@@ -155,6 +171,49 @@ open class NodeTreeView @JvmOverloads constructor(
             vLine(graphics, mid, ay, by, color)
             hLine(graphics, mid, bx, by, color)
         }
+    }
+
+    private fun requirementLines(look: NodeLook): List<Component> = look.requirements.map {
+        it.name.copy().append(" ${it.text}").withStyle(if (it.met) ChatFormatting.GREEN else ChatFormatting.RED)
+    }
+
+    /** Half-size icons and numbers, centred in the gap below the node. */
+    private fun drawRequirements(graphics: GuiGraphicsExtractor, point: TechTreeLayout.Point, requirements: List<NodeRequirement>, host: ComponentHost) {
+        if (requirements.isEmpty()) return
+        val font = host.hostFont
+        val widths = requirements.map { REQUIREMENT_ICON + 1 + (font.width(it.text) * REQUIREMENT_TEXT_SCALE).toInt() }
+        var rx = x + TechTreeGeometry.nodeX(point, panX) + (TechTreeGeometry.NODE - widths.sum() - (widths.size - 1) * 2) / 2
+        val ry = y + TechTreeGeometry.nodeY(point, panY) + TechTreeGeometry.NODE
+        requirements.forEachIndexed { i, r ->
+            val pose = graphics.pose()
+            graphics.fill(rx - 1, ry, rx + widths[i] + 1, ry + REQUIREMENT_ICON, BACKGROUND)
+            pose.pushMatrix()
+            pose.translate(rx.toFloat(), ry.toFloat())
+            pose.scale(REQUIREMENT_ICON / 16f, REQUIREMENT_ICON / 16f)
+            graphics.fakeItem(r.icon, 0, 0)
+            pose.popMatrix()
+            pose.pushMatrix()
+            pose.translate(rx + REQUIREMENT_ICON + 1f, ry + 1.5f)
+            pose.scale(REQUIREMENT_TEXT_SCALE, REQUIREMENT_TEXT_SCALE)
+            graphics.text(font, r.text, 0, 0, if (r.met) MET else UNMET, false)
+            pose.popMatrix()
+            rx += widths[i] + 2
+        }
+    }
+
+    /** A dashed bracket joining the left sides of two nodes that exclude each other, clear of any nodes between them. */
+    private fun drawExclusive(graphics: GuiGraphicsExtractor, layout: TechTreeLayout.Result, a: Identifier, b: Identifier) {
+        val half = TechTreeGeometry.NODE / 2
+        val from = layout.positions.getValue(a)
+        val to = layout.positions.getValue(b)
+        val ax = x + TechTreeGeometry.nodeX(from, panX)
+        val ay = y + TechTreeGeometry.nodeY(from, panY) + half - EXCLUSIVE_RISE
+        val bx = x + TechTreeGeometry.nodeX(to, panX)
+        val by = y + TechTreeGeometry.nodeY(to, panY) + half - EXCLUSIVE_RISE
+        val side = minOf(ax, bx) - EXCLUSIVE_GAP
+        hLine(graphics, side, ax, ay, EXCLUSIVE)
+        hLine(graphics, side, bx, by, EXCLUSIVE)
+        for (dy in minOf(ay, by)..maxOf(ay, by) step DASH * 2) vLine(graphics, side, dy, minOf(dy + DASH - 1, maxOf(ay, by)), EXCLUSIVE)
     }
 
     private fun hLine(graphics: GuiGraphicsExtractor, x0: Int, x1: Int, y: Int, color: Int) = graphics.fill(minOf(x0, x1), y, maxOf(x0, x1) + 1, y + 1, color)
@@ -221,6 +280,16 @@ open class NodeTreeView @JvmOverloads constructor(
         const val EDGE_DONE = 0xFF55AA55.toInt()
         const val BADGE = 0xFF1E5A78.toInt()
         const val BADGE_TEXT = 0xFFFFFFFF.toInt()
+        const val EXCLUSIVE = 0xFFCC7744.toInt()
+        const val MET = 0xFF77DD77.toInt()
+        const val UNMET = 0xFFEE6666.toInt()
+        const val REQUIREMENT_ICON = 8
+        const val REQUIREMENT_TEXT_SCALE = 0.75f
+        const val DASH = 3
+
+        /** How far left of the nodes the bracket runs (links turn further out), and how far above their middle it starts. */
+        const val EXCLUSIVE_GAP = 5
+        const val EXCLUSIVE_RISE = 4
         const val SCROLL = 16.0
     }
 }

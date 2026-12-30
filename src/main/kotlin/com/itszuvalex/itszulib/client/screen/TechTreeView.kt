@@ -43,6 +43,16 @@ object TechTreeGeometry {
     fun clampPan(pan: Double, content: Int, view: Int): Double = if (content <= view) (content - view) / 2.0 else pan.coerceIn(0.0, (content - view).toDouble())
 
     /**
+     * Pairs of nodes to join as excluding each other, given each drawn node's group (null for none): every group's
+     * members in a chain from top to bottom, then left to right.
+     */
+    @JvmStatic
+    fun exclusiveLinks(layout: TechTreeLayout.Result, groups: Map<Identifier, String?>): List<Pair<Identifier, Identifier>> =
+        groups.entries.filter { it.value != null && it.key in layout.positions }.groupBy({ it.value }, { it.key }).values.flatMap { members ->
+            members.sortedWith(compareBy({ layout.positions.getValue(it).y }, { layout.positions.getValue(it).x }, { it })).zipWithNext()
+        }
+
+    /**
      * The technology whose node is at ([mx], [my]) relative to the view's top left, among [visible].
      */
     @JvmStatic
