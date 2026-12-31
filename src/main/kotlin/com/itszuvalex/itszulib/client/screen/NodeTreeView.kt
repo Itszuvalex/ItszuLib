@@ -5,8 +5,11 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.MouseButtonEvent
+import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.util.Util
 import net.minecraft.world.item.ItemStack
 
 /** How a [NodeTreeView] frames a node: done (green), available (yellow) or locked (grey, shaded). */
@@ -16,7 +19,8 @@ enum class NodeState { DONE, AVAILABLE, LOCKED }
  * How a node is drawn: its [icon] in a frame for its [state], a bar under it filled to [progress] (0 to 1; drawn while
  * available and above 0), a [badge] at its top right (e.g. a queue place), if any, and a row of [requirements] under it
  * (over the progress bar), which the view also adds to the node's tooltip. Nodes that share an [exclusiveGroup] are
- * joined by a dashed bracket: only one of them can be had.
+ * joined by a dashed bracket: only one of them can be had. A [glow] colour (RGB), if any, pulses around the frame (which
+ * keeps its state's colour), for something about to happen to the node.
  */
 data class NodeLook @JvmOverloads constructor(
     val icon: ItemStack,
@@ -25,6 +29,7 @@ data class NodeLook @JvmOverloads constructor(
     val badge: String? = null,
     val requirements: List<NodeRequirement> = emptyList(),
     val exclusiveGroup: String? = null,
+    val glow: Int? = null,
 )
 
 /**
@@ -44,6 +49,9 @@ interface NodeTreeModel {
 
     fun tooltip(id: Identifier): List<Component>
 
+    /** A colour (RGB) that pulses around the rim of the whole view, in time with the nodes' [NodeLook.glow]; null for none. */
+    val rimGlow: Int? get() = null
+
     companion object {
         @JvmField
         val EMPTY: NodeTreeModel = object : NodeTreeModel {
@@ -58,8 +66,9 @@ interface NodeTreeModel {
  * A tree of unlockable things, laid out left to right ([TechTreeLayout]): each node as its icon in a frame coloured by
  * its [NodeState], progress under it, a badge, links from what it needs (green once all of that is done, or the node is) and a tooltip. Drag
  * to pan, scroll to pan up and down (with shift, sideways); clicking a node calls [onSelect], right-clicking it
- * [onAlternate]. It opens centred on [selected], if any, which is drawn with a white frame. [TechTreeView] shows tech
- * trees with it; mods can show their own trees (skills, talents) through a [NodeTreeModel].
+ * [onAlternate]. It opens centred on [selected], if any, which is drawn with a white frame, or else on what glows. [TechTreeView] shows tech
+ * trees with it; mods can show their own trees (skills, talents) through a [NodeTreeModel]. An [expandable] one has a
+ * button in its top right corner that lets it fill the screen, and puts it back ([ComponentHost.toggleExpanded]).
  */
 open class NodeTreeView @JvmOverloads constructor(
     width: Int,
@@ -68,26 +77,68 @@ open class NodeTreeView @JvmOverloads constructor(
     private val selected: () -> Identifier? = { null },
     private val onSelect: (Identifier) -> Unit = {},
     private val onAlternate: (Identifier) -> Unit = {},
+    private val expandable: Boolean = false,
 ) : ScreenComponent(width, height) {
-    private var panX = Double.NaN
-    private var panY = Double.NaN
+    private var panX = 0.0
+    private var panY = 0.0
     private var pressed = false
     private var dragged = false
 
+    /** Whether the player has clicked or scrolled in it, or it has opened on something: then it stays where it is. */
+    private var settled = false
+
+    private var host: ComponentHost? = null
+    private var shownWidth = width
+    private var shownHeight = height
+
+    /** Keeps what was in the middle there when the view's size changes. */
+    override fun init(host: ComponentHost) {
+        this.host = host
+        panX += (shownWidth - width) / 2.0
+        panY += (shownHeight - height) / 2.0
+        shownWidth = width
+        shownHeight = height
+    }
+
+    private val buttonX get() = x + width - EXPAND_INSET - EXPAND_SIZE
+    private val buttonY get() = y + EXPAND_INSET
+
+    private fun onButton(mx: Double, my: Double) =
+        expandable && mx >= buttonX && mx < buttonX + EXPAND_SIZE && my >= buttonY && my < buttonY + EXPAND_SIZE
+
+    /** Two corners pointing apart, or towards each other once the view is expanded. */
+    private fun drawButton(graphics: GuiGraphicsExtractor, hovered: Boolean, expanded: Boolean) {
+        graphics.nextStratum()
+        val bx = buttonX
+        val by = buttonY
+        val end = EXPAND_SIZE - 1
+        ScreenStyle.button(graphics, bx, by, EXPAND_SIZE, EXPAND_SIZE, if (hovered) ScreenStyle.ButtonState.HOVERED else ScreenStyle.ButtonState.IDLE, null)
+        // The top right corner's arrow; the other is the same turned half around.
+        for (i in 0..3) {
+            val (px, py) = if (expanded) (6 + i) to 5 else (5 + i) to 2
+            val (qx, qy) = if (expanded) 6 to (2 + i) else 8 to (2 + i)
+            for ((dx, dy) in listOf(px to py, qx to qy)) {
+                graphics.fill(bx + dx, by + dy, bx + dx + 1, by + dy + 1, ScreenStyle.TEXT)
+                graphics.fill(bx + end - dx, by + end - dy, bx + end - dx + 1, by + end - dy + 1, ScreenStyle.TEXT)
+            }
+        }
+    }
+
     /** Forgets the pan, so the view opens again on [selected] (e.g. after switching to another tree). */
     fun recentre() {
-        panX = Double.NaN
-        panY = Double.NaN
+        settled = false
     }
 
     /**
-     * Pans so the view opens centred on [selected] if it has one, else at the layout's top left.
+     * Pans so the view opens centred on [selected] if it has one, else on the middle of the nodes that glow, else at the
+     * layout's top left. What a screen shows may arrive a moment after it opens, so it waits for one until it is [settled].
      */
-    private fun clamp(layout: TechTreeLayout.Result) {
-        if (panX.isNaN() || panY.isNaN()) {
-            val point = selected()?.let(layout.positions::get)
-            panX = point?.let { TechTreeGeometry.PAD + it.x * TechTreeGeometry.CELL_WIDTH + TechTreeGeometry.NODE / 2.0 - width / 2.0 } ?: 0.0
-            panY = point?.let { TechTreeGeometry.PAD + it.y * TechTreeGeometry.CELL_HEIGHT + TechTreeGeometry.NODE / 2.0 - height / 2.0 } ?: 0.0
+    private fun clamp(layout: TechTreeLayout.Result, looks: Map<Identifier, NodeLook>) {
+        if (!settled) {
+            val on = selected()?.let(layout.positions::get)?.let(::listOf) ?: looks.filterValues { it.glow != null }.keys.map(layout.positions::getValue)
+            settled = on.isNotEmpty()
+            panX = if (on.isEmpty()) 0.0 else TechTreeGeometry.PAD + on.map { it.x.toDouble() }.average() * TechTreeGeometry.CELL_WIDTH + TechTreeGeometry.NODE / 2.0 - width / 2.0
+            panY = if (on.isEmpty()) 0.0 else TechTreeGeometry.PAD + on.map { it.y.toDouble() }.average() * TechTreeGeometry.CELL_HEIGHT + TechTreeGeometry.NODE / 2.0 - height / 2.0
         }
         panX = TechTreeGeometry.clampPan(panX, TechTreeGeometry.contentWidth(layout), width)
         panY = TechTreeGeometry.clampPan(panY, TechTreeGeometry.contentHeight(layout), height)
@@ -96,8 +147,8 @@ open class NodeTreeView @JvmOverloads constructor(
     override fun extract(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, host: ComponentHost) {
         val model = model()
         val layout = model.layout
-        clamp(layout)
         val looks = layout.positions.keys.mapNotNull { id -> model.look(id)?.let { id to it } }.toMap()
+        clamp(layout, looks)
 
         ScreenStyle.frame(graphics, x, y, width, height)
         graphics.fill(x, y, x + width, y + height, BACKGROUND)
@@ -107,12 +158,14 @@ open class NodeTreeView @JvmOverloads constructor(
         }
         for ((a, b) in TechTreeGeometry.exclusiveLinks(layout, looks.mapValues { it.value.exclusiveGroup })) drawExclusive(graphics, layout, a, b)
         val chosen = selected()
+        val pulse = Pulse.at(Util.getMillis())
         for ((id, look) in looks) {
             val point = layout.positions.getValue(id)
             val nx = x + TechTreeGeometry.nodeX(point, panX)
             val ny = y + TechTreeGeometry.nodeY(point, panY)
             val n = TechTreeGeometry.NODE
             if (id == chosen) graphics.fill(nx - 2, ny - 2, nx + n + 2, ny + n + 2, SELECTED)
+            look.glow?.let { glow(graphics, nx, ny, n, if (id == chosen) 2 else 0, it, pulse) }
             graphics.fill(nx, ny, nx + n, ny + n, frameColor(look.state))
             graphics.fill(nx + 1, ny + 1, nx + n - 1, ny + n - 1, NODE_FILL)
             graphics.fakeItem(look.icon, nx + 2, ny + 2)
@@ -141,6 +194,17 @@ open class NodeTreeView @JvmOverloads constructor(
             for ((id, look) in looks) drawRequirements(graphics, layout.positions.getValue(id), look.requirements, host)
         }
         graphics.disableScissor()
+        model.rimGlow?.let { rim ->
+            graphics.nextStratum()
+            // Inwards from the frame, so it never covers what is beside the view.
+            for (i in 0 until RIM) graphics.outline(x + i, y + i, width - 2 * i, height - 2 * i, Pulse.color(rim, pulse * (RIM - i) / RIM))
+        }
+        val onButton = onButton(mouseX.toDouble(), mouseY.toDouble())
+        if (expandable) drawButton(graphics, onButton, host.isExpanded(this))
+        if (onButton && !pressed) {
+            graphics.setTooltipForNextFrame(host.hostFont, Component.translatable(if (host.isExpanded(this)) "gui.itszulib.tree.shrink" else "gui.itszulib.tree.expand"), mouseX, mouseY)
+            return
+        }
 
         if (!pressed && contains(mouseX.toDouble(), mouseY.toDouble())) {
             val hovered = TechTreeGeometry.nodeAt(layout, looks.keys, panX, panY, (mouseX - x).toDouble(), (mouseY - y).toDouble())
@@ -226,6 +290,13 @@ open class NodeTreeView @JvmOverloads constructor(
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         if (!contains(event.x(), event.y())) return false
+        if (onButton(event.x(), event.y())) {
+            if (event.button() != 0) return true
+            Minecraft.getInstance().soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f))
+            host?.toggleExpanded(this)
+            return true
+        }
+        settled = true
         if (event.button() == 1) {
             nodeAt(event.x(), event.y())?.let(onAlternate)
             return true
@@ -254,10 +325,19 @@ open class NodeTreeView @JvmOverloads constructor(
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
         if (!contains(mouseX, mouseY)) return false
+        settled = true
         val sideways = Minecraft.getInstance().hasShiftDown()
         if (sideways) panX -= scrollY * SCROLL else panY -= scrollY * SCROLL
         panX -= scrollX * SCROLL
         return true
+    }
+
+    /** A halo around the node at [nx], [ny], fainter further out, [gap] pixels off it. */
+    private fun glow(graphics: GuiGraphicsExtractor, nx: Int, ny: Int, size: Int, gap: Int, color: Int, strength: Float) {
+        for (i in 1..HALO) {
+            val out = gap + i
+            graphics.outline(nx - out, ny - out, size + 2 * out, size + 2 * out, Pulse.color(color, strength * (HALO + 1 - i) / HALO))
+        }
     }
 
     private fun frameColor(state: NodeState) = when (state) {
@@ -289,5 +369,13 @@ open class NodeTreeView @JvmOverloads constructor(
         const val EXCLUSIVE_GAP = 5
         const val EXCLUSIVE_RISE = 4
         const val SCROLL = 16.0
+
+        /** How many pixels a node's glow reaches out, and the rim's reaches in. */
+        const val HALO = 3
+        const val RIM = 3
+
+        /** The expand button's size, and its distance from the corner (clear of the rim's glow). */
+        const val EXPAND_SIZE = 11
+        const val EXPAND_INSET = 4
     }
 }

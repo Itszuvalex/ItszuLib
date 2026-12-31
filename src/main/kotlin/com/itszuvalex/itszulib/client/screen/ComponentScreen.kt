@@ -32,6 +32,12 @@ interface ComponentHost {
      * Adds a vanilla widget for as long as the component is shown (widgets are rebuilt when panels open or close).
      */
     fun <T> addHostWidget(widget: T): T where T : GuiEventListener, T : Renderable, T : NarratableEntry
+
+    /** Whether [component] fills the screen now ([toggleExpanded]). */
+    fun isExpanded(component: ScreenComponent): Boolean = false
+
+    /** Lets [component] fill the screen in place of everything else in it, or puts it back where it was. */
+    fun toggleExpanded(component: ScreenComponent) {}
 }
 
 /**
@@ -118,6 +124,42 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
      */
     var openPanel: SidePanel? = null
         private set
+
+    /** The placed component that fills the screen now ([toggleExpanded]), or null. */
+    var expanded: ScreenComponent? = null
+        private set
+
+    /** The size [expanded] goes back to. */
+    private var collapsedSize = 0 to 0
+
+    override fun isExpanded(component: ScreenComponent): Boolean = expanded === component
+
+    /**
+     * Lets a placed [component] fill [expandedArea] instead of its own place, or puts it back. While it does, the other
+     * placed components and the slots are gone; side panels stay. The menu is not touched.
+     */
+    override fun toggleExpanded(component: ScreenComponent) {
+        val old = expanded
+        if (old != null) {
+            old.width = collapsedSize.first
+            old.height = collapsedSize.second
+        }
+        expanded = component.takeIf { it !== old && placed.any { p -> p.component === it } }
+        expanded?.let { collapsedSize = it.width to it.height }
+        rebuildWidgets()
+    }
+
+    /** Where an [expanded] component goes, in image coordinates: everything inside the border, below the title. */
+    protected open fun expandedArea(): Rect2i {
+        val top = titleLabelY + font.lineHeight + 2
+        return Rect2i(8, top, imageWidth - 16, imageHeight - 8 - top)
+    }
+
+    /** An expanded component that is no longer shown gives the screen back. */
+    override fun containerTick() {
+        super.containerTick()
+        expanded?.takeIf { !it.visible }?.let(::toggleExpanded)
+    }
 
     override val hostFont: Font get() = font
 
@@ -210,7 +252,17 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
         }
         val content = contentArea()
         for (p in placed) {
+            if (expanded != null && p.component !== expanded) continue
             p.component.measure(this)
+            if (p.component === expanded) {
+                val area = expandedArea()
+                p.component.x = leftPos + area.x
+                p.component.y = topPos + area.y
+                p.component.width = area.width
+                p.component.height = area.height
+                p.component.init(this)
+                continue
+            }
             val anchor = p.anchor
             if (anchor == null) {
                 p.component.x = leftPos + p.x
@@ -240,10 +292,10 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
     }
 
     /**
-     * The components that draw and take input now: the visible placed ones and the open panel's.
+     * The components that draw and take input now: the visible placed ones (only the [expanded] one, if any) and the open panel's.
      */
     fun activeComponents(): List<ScreenComponent> =
-        placed.map { it.component }.filter { it.visible } + listOfNotNull(openPanel?.component?.takeIf { it.visible })
+        (expanded?.let(::listOf) ?: placed.map { it.component }).filter { it.visible } + listOfNotNull(openPanel?.component?.takeIf { it.visible })
 
     /**
      * The theme this screen draws with unless the player chose one: a screen kind's look.
@@ -273,6 +325,7 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
      * hints of empty slots.
      */
     protected fun extractSlots(graphics: GuiGraphicsExtractor) {
+        if (expanded != null) return
         for (slot in menu.slots) if (slot.isActive && (slot as? SlotLook)?.isOutput == true) ScreenStyle.outputRing(graphics, leftPos + slot.x, topPos + slot.y)
         // A met requirement shows just its item, without the slot's inset.
         for (slot in menu.slots) if (slot.isActive && !requirementMet(slot)) ScreenStyle.slot(graphics, leftPos + slot.x, topPos + slot.y)
@@ -291,6 +344,15 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
             graphics.text(font, text, leftPos + slot.x + 17 - font.width(text), topPos + slot.y + 9, -1, true)
         }
     }
+
+    /** The slots' items, which an [expanded] component hides. */
+    override fun extractSlots(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+        if (expanded == null) super.extractSlots(graphics, mouseX, mouseY)
+    }
+
+    /** Vanilla finds the slot under the mouse with this: none under an [expanded] component, for clicks and keys alike. */
+    override fun isHovering(left: Int, top: Int, w: Int, h: Int, xm: Double, ym: Double): Boolean =
+        expanded == null && super.isHovering(left, top, w, h, xm, ym)
 
     /** Hovering an empty requirement slot shows what it wants: the item's tooltip and how many. */
     override fun extractTooltip(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
@@ -327,7 +389,7 @@ abstract class ComponentScreen<M : AbstractContainerMenu> @JvmOverloads construc
     override fun extractLabels(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         ScreenStyle.theme = theme
         graphics.text(font, title, titleLabelX, titleLabelY, ScreenStyle.TEXT, false)
-        graphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, ScreenStyle.TEXT, false)
+        if (expanded == null) graphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, ScreenStyle.TEXT, false)
     }
 
     /**

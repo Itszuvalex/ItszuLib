@@ -118,5 +118,7 @@
   "gui.itszulib.color.period": "Cycle",
   "gui.itszulib.color.seconds": "%s s",
   "gui.itszulib.color.period.shorter": "Shorter cycle",
-  "gui.itszulib.color.period.longer": "Longer cycle"
+  "gui.itszulib.color.period.longer": "Longer cycle",
+  "gui.itszulib.tree.expand": "Expand",
+  "gui.itszulib.tree.shrink": "Shrink"
 }
