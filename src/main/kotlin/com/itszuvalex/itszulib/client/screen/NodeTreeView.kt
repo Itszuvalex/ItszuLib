@@ -56,7 +56,7 @@ interface NodeTreeModel {
 
 /**
  * A tree of unlockable things, laid out left to right ([TechTreeLayout]): each node as its icon in a frame coloured by
- * its [NodeState], progress under it, a badge, links from what it needs (green once that is done and the node is not locked) and a tooltip. Drag
+ * its [NodeState], progress under it, a badge, links from what it needs (green once all of that is done, or the node is) and a tooltip. Drag
  * to pan, scroll to pan up and down (with shift, sideways); clicking a node calls [onSelect], right-clicking it
  * [onAlternate]. It opens centred on [selected], if any, which is drawn with a white frame. [TechTreeView] shows tech
  * trees with it; mods can show their own trees (skills, talents) through a [NodeTreeModel].
