@@ -555,7 +555,8 @@ depend on technologies, only the node looks and tooltips did, so they are split 
   trees.
 - `TechTreeView` is a `NodeTreeView` over a tech tree (`TechTreeView.model(tree, research)`), with the same
   constructor and behaviour as before.
-
+- A node's `glow` and the model's `rimGlow` pulse a colour (`Pulse`) around a node or the view's rim: something is about to
+  happen there (asked for by the maintainer, 2026-12-31). The frame keeps its state's colour.
 
 ## D23. Colour effects and the colour tab — DECIDED (maintainer's request, 2026-12-02; details proposed)
 
