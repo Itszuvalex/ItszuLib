@@ -89,4 +89,14 @@ class BlockSceneGeometryTest {
         assertTrue(scale * kotlin.math.sqrt(27f) <= panel.VIEW, "scale $scale")
         assertTrue(scale < panel.SCALE)
     }
+
+    @Test
+    fun FitScale_FillsTheTighterDirection() {
+        val straight = BlockSceneGeometry.rotation(0f, 0f)
+        assertEquals(10f, BlockSceneGeometry.fitScale(straight, 3f, 2f, 1f, 30f, 30f), 1e-4f)
+        assertEquals(5f, BlockSceneGeometry.fitScale(straight, 1f, 6f, 1f, 30f, 30f), 1e-4f)
+        // An eighth of a turn shows a cube corner on: as wide as its diagonal.
+        val turned = BlockSceneGeometry.rotation((Math.PI / 4).toFloat(), 0f)
+        assertEquals(30f / kotlin.math.sqrt(2f), BlockSceneGeometry.fitScale(turned, 1f, 1f, 1f, 30f, 30f), 1e-3f)
+    }
 }
