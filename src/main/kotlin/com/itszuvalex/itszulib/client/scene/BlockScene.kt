@@ -59,9 +59,16 @@ class BlockSceneRenderState(
 
 /**
  * A block in a [BlockSceneRenderState]: its model parts and tint colours (collected on the render thread, see [of]),
- * centred at [centre] with edge [size].
+ * centred at [centre] with edge [size]. Faces the model marks as touching a side in [hiddenSides] are not drawn (a
+ * neighbour covers them).
  */
-class BlockSceneBlock(val parts: List<BlockStateModelPart>, val tints: IntArray, val centre: Vector3f, val size: Float) {
+class BlockSceneBlock @JvmOverloads constructor(
+    val parts: List<BlockStateModelPart>,
+    val tints: IntArray,
+    val centre: Vector3f,
+    val size: Float,
+    val hiddenSides: Set<Direction> = emptySet(),
+) {
     /**
      * True if the model has no quads (the block is drawn by its block entity renderer, or not at all).
      */
@@ -71,11 +78,12 @@ class BlockSceneBlock(val parts: List<BlockStateModelPart>, val tints: IntArray,
         private val SIDES: List<Direction?> = Direction.entries + listOf(null)
 
         /**
-         * The block at [pos] in [level] as it is there (model data and tints from the world).
+         * The block at [pos] in [level] as it is there (model data and tints from the world). For a picture of a block
+         * that is nowhere in the world, pass its [state] and a [pos] outside the build height ([nowhere]).
          */
         @JvmStatic
         @JvmOverloads
-        fun of(level: ClientLevel, pos: BlockPos, centre: Vector3f, size: Float = 1f, state: BlockState = level.getBlockState(pos)): BlockSceneBlock {
+        fun of(level: ClientLevel, pos: BlockPos, centre: Vector3f, size: Float = 1f, state: BlockState = level.getBlockState(pos), hiddenSides: Set<Direction> = emptySet()): BlockSceneBlock {
             val minecraft = Minecraft.getInstance()
             val parts = mutableListOf<BlockStateModelPart>()
             minecraft.modelManager.blockStateModelSet.get(state).collectParts(level, pos, state, RandomSource.create(pos.asLong()), parts)
@@ -84,14 +92,19 @@ class BlockSceneBlock(val parts: List<BlockStateModelPart>, val tints: IntArray,
                 parts += extra.parts
                 if (extra.tints.isNotEmpty()) tints = extra.tints
             }
-            return BlockSceneBlock(parts, tints, centre, size)
+            return BlockSceneBlock(parts, tints, centre, size, hiddenSides)
         }
+
+        /** A position in [level] that never holds a block or block entity. */
+        @JvmStatic
+        fun nowhere(level: ClientLevel): BlockPos = BlockPos(0, level.maxY + 16, 0)
 
         private val extras = java.util.concurrent.ConcurrentHashMap<net.minecraft.world.level.block.Block, (ClientLevel, BlockPos, BlockState) -> BlockSceneExtra?>()
 
         /**
          * Adds what a block entity renderer draws for [block] to scenes (which draw only block models): model parts in
-         * block space, and the tints their tint indices use (replacing the block's own when not empty). Client only.
+         * block space, and the tints their tint indices use (replacing the block's own when not empty). There is no block
+         * entity at the position when the scene is a picture of a block that is not in the world. Client only.
          */
         @JvmStatic
         fun registerExtra(block: net.minecraft.world.level.block.Block, extra: (ClientLevel, BlockPos, BlockState) -> BlockSceneExtra?) {
@@ -139,6 +152,7 @@ class BlockSceneRenderer(bufferSource: MultiBufferSource.BufferSource) : Picture
             val pose = poseStack.last()
             for (part in block.parts) {
                 for (side in SIDES) {
+                    if (side in block.hiddenSides) continue
                     for (baked in part.getQuads(side)) {
                         val tint = baked.materialInfo().tintIndex()
                         quad.setColor(if (tint in block.tints.indices) block.tints[tint] else -1)
@@ -206,6 +220,23 @@ object BlockSceneGeometry {
     fun defaultYaw(front: Direction): Float {
         val angle = kotlin.math.atan2(front.stepX.toFloat(), front.stepZ.toFloat())
         return -(Math.PI.toFloat() / 6) - angle
+    }
+
+    /**
+     * The pixels per block at which a box of [sizeX] x [sizeY] x [sizeZ] blocks, centred in the scene and seen through
+     * [rotation], just fits an area [width] x [height] pixels.
+     */
+    @JvmStatic
+    fun fitScale(rotation: Quaternionf, sizeX: Float, sizeY: Float, sizeZ: Float, width: Float, height: Float): Float {
+        var halfWidth = 0f
+        var halfHeight = 0f
+        // Opposite corners mirror each other, so half of them are enough.
+        for (y in listOf(-1, 1)) for (z in listOf(-1, 1)) {
+            val corner = rotation.transform(Vector3f(sizeX / 2, y * sizeY / 2, z * sizeZ / 2))
+            halfWidth = maxOf(halfWidth, kotlin.math.abs(corner.x))
+            halfHeight = maxOf(halfHeight, kotlin.math.abs(corner.y))
+        }
+        return minOf(width / (2 * halfWidth), height / (2 * halfHeight))
     }
 
     /**

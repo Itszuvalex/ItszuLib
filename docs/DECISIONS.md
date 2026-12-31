@@ -186,6 +186,12 @@ clicked. `ComponentScreen.extraAreas()` reports the tab column and the open pane
 (`compat/jei/ItszuLibJeiPlugin`, compiled against JEI's API only and loaded only when JEI is installed) hands them to
 JEI for every `ComponentScreen`, so JEI keeps clear of them.
 
+**Addendum (maintainer, 2026-12-31): a scrolling selector.** `SelectorList` picks one of any number of `SelectorEntry`s
+(name, second line, tooltip, picture): a column of themed buttons that scrolls by wheel, scrollbar or arrow keys once there
+are more entries than rows. For pictures of blocks that are not in the world, `BlockSceneBlock.of` takes a state with
+`BlockSceneBlock.nowhere(level)` as its position and the sides its neighbours hide, and `BlockSceneGeometry.fitScale` sizes
+a box to an area.
+
 The dev machine uses all of it (`DevScreen`: tank and energy gauges, the "IO" tab). Not done: textured styles.
 
 **Addendum (maintainer, 2026-10-03): layout helpers.** Screens no longer have to hand-place every coordinate
