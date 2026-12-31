@@ -199,4 +199,12 @@ class TechTreeTests {
         val drawn = TechTreeGeometry.edgesToDraw(layout, states).map { (edge, done) -> edge.from to done }
         Assertions.assertEquals(listOf(id("b") to false, id("c") to false, id("a") to true), drawn)
     }
+
+    @Test
+    fun EdgesToDraw_GreenOnlyIntoNodesThatAreNotLocked() {
+        val layout = TechTreeLayout.layout(techs("a" to tech(), "b" to tech(), "locked" to tech("a", "b"), "ready" to tech("a")).all)
+        val states = mapOf(id("a") to NodeState.DONE, id("b") to NodeState.AVAILABLE, id("locked") to NodeState.LOCKED, id("ready") to NodeState.AVAILABLE)
+        val green = TechTreeGeometry.edgesToDraw(layout, states).filter { it.second }.map { (edge, _) -> edge.from to edge.to }
+        Assertions.assertEquals(listOf(id("a") to id("ready")), green)
+    }
 }
