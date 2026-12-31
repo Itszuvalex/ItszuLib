@@ -1,5 +1,6 @@
 package com.itszuvalex.itszulib.research
 
+import com.itszuvalex.itszulib.client.screen.NodeState
 import com.itszuvalex.itszulib.client.screen.TechTreeGeometry
 import com.itszuvalex.itszulib.team.Research
 import net.minecraft.SharedConstants
@@ -189,5 +190,21 @@ class TechTreeTests {
         val layout = TechTreeLayout.Result(mapOf(id("low") to at(1f, 2f), id("top") to at(1f, 0f), id("mid") to at(1f, 1f), id("alone") to at(2f, 0f), id("free") to at(0f, 0f)), emptyList())
         val groups = mapOf(id("low") to "g", id("top") to "g", id("mid") to "g", id("alone") to "h", id("free") to null, id("not_laid_out") to "g")
         Assertions.assertEquals(listOf(id("top") to id("mid"), id("mid") to id("low")), TechTreeGeometry.exclusiveLinks(layout, groups))
+    }
+
+    @Test
+    fun EdgesToDraw_DoneLinksComeLast() {
+        val layout = TechTreeLayout.layout(techs("a" to tech(), "b" to tech(), "c" to tech(), "hidden" to tech(), "node" to tech("a", "b", "c", "hidden")).all)
+        val states = mapOf(id("a") to NodeState.DONE, id("b") to NodeState.AVAILABLE, id("c") to NodeState.LOCKED, id("node") to NodeState.DONE)
+        val drawn = TechTreeGeometry.edgesToDraw(layout, states).map { (edge, done) -> edge.from to done }
+        Assertions.assertEquals(listOf(id("b") to false, id("c") to false, id("a") to true), drawn)
+    }
+
+    @Test
+    fun EdgesToDraw_GreenOnlyOnceAllPrerequisitesAreDone() {
+        val layout = TechTreeLayout.layout(techs("a" to tech(), "b" to tech(), "locked" to tech("a", "b"), "ready" to tech("a"), "costly" to tech("a")).all)
+        val states = mapOf(id("a") to NodeState.DONE, id("b") to NodeState.AVAILABLE, id("locked") to NodeState.LOCKED, id("ready") to NodeState.AVAILABLE, id("costly") to NodeState.LOCKED)
+        val green = TechTreeGeometry.edgesToDraw(layout, states).filter { it.second }.map { (edge, _) -> edge.from to edge.to }
+        Assertions.assertEquals(listOf(id("a") to id("costly"), id("a") to id("ready")), green)
     }
 }
