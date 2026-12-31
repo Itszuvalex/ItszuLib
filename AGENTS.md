@@ -212,7 +212,8 @@ entry id; `ties()` and `Matcher.problems()` are for the registry's `problems`. `
 around a block a few per call, scattered over the area, without loading chunks. `TeamKnowledge.learn/knows/count` keeps ids
 a team has learned, by category (team data `itszulib:knowledge`), and posts `KnowledgeLearnedEvent` the first time.
 `NodeLook.requirements` draws icon-and-number needs under a tree node, and `exclusiveGroup` joins nodes that exclude
-each other with a dashed bracket. `NodeLook.glow` and `NodeTreeModel.rimGlow` pulse a colour around a node or the whole view
+each other with a dashed bracket. A small `NodeTreeView` can be `expandable`: a button in its corner lets it fill the screen (`ComponentScreen.toggleExpanded`, for any
+placed component; `expandedArea()` says where). `NodeLook.glow` and `NodeTreeModel.rimGlow` pulse a colour around a node or the whole view
 (`Pulse`), for something about to happen.
 
 ### Engine seams for testing

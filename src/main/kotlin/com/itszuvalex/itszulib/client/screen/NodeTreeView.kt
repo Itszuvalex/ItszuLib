@@ -5,8 +5,10 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.MouseButtonEvent
+import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.Util
 import net.minecraft.world.item.ItemStack
 
@@ -65,7 +67,8 @@ interface NodeTreeModel {
  * its [NodeState], progress under it, a badge, links from what it needs (green once that is done) and a tooltip. Drag
  * to pan, scroll to pan up and down (with shift, sideways); clicking a node calls [onSelect], right-clicking it
  * [onAlternate]. It opens centred on [selected], if any, which is drawn with a white frame, or else on what glows. [TechTreeView] shows tech
- * trees with it; mods can show their own trees (skills, talents) through a [NodeTreeModel].
+ * trees with it; mods can show their own trees (skills, talents) through a [NodeTreeModel]. An [expandable] one has a
+ * button in its top right corner that lets it fill the screen, and puts it back ([ComponentHost.toggleExpanded]).
  */
 open class NodeTreeView @JvmOverloads constructor(
     width: Int,
@@ -74,6 +77,7 @@ open class NodeTreeView @JvmOverloads constructor(
     private val selected: () -> Identifier? = { null },
     private val onSelect: (Identifier) -> Unit = {},
     private val onAlternate: (Identifier) -> Unit = {},
+    private val expandable: Boolean = false,
 ) : ScreenComponent(width, height) {
     private var panX = 0.0
     private var panY = 0.0
@@ -82,6 +86,43 @@ open class NodeTreeView @JvmOverloads constructor(
 
     /** Whether the player has clicked or scrolled in it, or it has opened on something: then it stays where it is. */
     private var settled = false
+
+    private var host: ComponentHost? = null
+    private var shownWidth = width
+    private var shownHeight = height
+
+    /** Keeps what was in the middle there when the view's size changes. */
+    override fun init(host: ComponentHost) {
+        this.host = host
+        panX += (shownWidth - width) / 2.0
+        panY += (shownHeight - height) / 2.0
+        shownWidth = width
+        shownHeight = height
+    }
+
+    private val buttonX get() = x + width - EXPAND_INSET - EXPAND_SIZE
+    private val buttonY get() = y + EXPAND_INSET
+
+    private fun onButton(mx: Double, my: Double) =
+        expandable && mx >= buttonX && mx < buttonX + EXPAND_SIZE && my >= buttonY && my < buttonY + EXPAND_SIZE
+
+    /** Two corners pointing apart, or towards each other once the view is expanded. */
+    private fun drawButton(graphics: GuiGraphicsExtractor, hovered: Boolean, expanded: Boolean) {
+        graphics.nextStratum()
+        val bx = buttonX
+        val by = buttonY
+        val end = EXPAND_SIZE - 1
+        ScreenStyle.button(graphics, bx, by, EXPAND_SIZE, EXPAND_SIZE, if (hovered) ScreenStyle.ButtonState.HOVERED else ScreenStyle.ButtonState.IDLE, null)
+        // The top right corner's arrow; the other is the same turned half around.
+        for (i in 0..3) {
+            val (px, py) = if (expanded) (6 + i) to 5 else (5 + i) to 2
+            val (qx, qy) = if (expanded) 6 to (2 + i) else 8 to (2 + i)
+            for ((dx, dy) in listOf(px to py, qx to qy)) {
+                graphics.fill(bx + dx, by + dy, bx + dx + 1, by + dy + 1, ScreenStyle.TEXT)
+                graphics.fill(bx + end - dx, by + end - dy, bx + end - dx + 1, by + end - dy + 1, ScreenStyle.TEXT)
+            }
+        }
+    }
 
     /** Forgets the pan, so the view opens again on [selected] (e.g. after switching to another tree). */
     fun recentre() {
@@ -159,6 +200,12 @@ open class NodeTreeView @JvmOverloads constructor(
             graphics.nextStratum()
             // Inwards from the frame, so it never covers what is beside the view.
             for (i in 0 until RIM) graphics.outline(x + i, y + i, width - 2 * i, height - 2 * i, Pulse.color(rim, pulse * (RIM - i) / RIM))
+        }
+        val onButton = onButton(mouseX.toDouble(), mouseY.toDouble())
+        if (expandable) drawButton(graphics, onButton, host.isExpanded(this))
+        if (onButton && !pressed) {
+            graphics.setTooltipForNextFrame(host.hostFont, Component.translatable(if (host.isExpanded(this)) "gui.itszulib.tree.shrink" else "gui.itszulib.tree.expand"), mouseX, mouseY)
+            return
         }
 
         if (!pressed && contains(mouseX.toDouble(), mouseY.toDouble())) {
@@ -245,6 +292,12 @@ open class NodeTreeView @JvmOverloads constructor(
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         if (!contains(event.x(), event.y())) return false
+        if (onButton(event.x(), event.y())) {
+            if (event.button() != 0) return true
+            Minecraft.getInstance().soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f))
+            host?.toggleExpanded(this)
+            return true
+        }
         settled = true
         if (event.button() == 1) {
             nodeAt(event.x(), event.y())?.let(onAlternate)
@@ -322,5 +375,9 @@ open class NodeTreeView @JvmOverloads constructor(
         /** How many pixels a node's glow reaches out, and the rim's reaches in. */
         const val HALO = 3
         const val RIM = 3
+
+        /** The expand button's size, and its distance from the corner (clear of the rim's glow). */
+        const val EXPAND_SIZE = 11
+        const val EXPAND_INSET = 4
     }
 }

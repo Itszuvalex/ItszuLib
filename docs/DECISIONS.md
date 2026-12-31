@@ -557,6 +557,9 @@ depend on technologies, only the node looks and tooltips did, so they are split 
   constructor and behaviour as before.
 - A node's `glow` and the model's `rimGlow` pulse a colour (`Pulse`) around a node or the view's rim: something is about to
   happen there (asked for by the maintainer, 2026-12-31). The frame keeps its state's colour.
+- An `expandable` view has a button in its corner that lets it fill the screen's inside, and puts it back (asked for by the
+  maintainer, 2026-12-31). `ComponentScreen.toggleExpanded` does this for any placed component: the others and the slots
+  are hidden meanwhile, on the client only, and side panels stay.
 
 ## D23. Colour effects and the colour tab — DECIDED (maintainer's request, 2026-12-02; details proposed)
 
