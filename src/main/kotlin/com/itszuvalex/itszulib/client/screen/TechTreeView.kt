@@ -53,6 +53,19 @@ object TechTreeGeometry {
         }
 
     /**
+     * The links between drawn nodes ([states]: each drawn node's state), each with whether it is green: what it comes from
+     * is done, and so is what it leads to or everything else that needs. (Not by [NodeState.LOCKED]: a tree may also frame
+     * a node so for its cost.) Links into one node share their last stretch, so green ones come last: drawn in this
+     * order, no other link covers them.
+     */
+    @JvmStatic
+    fun edgesToDraw(layout: TechTreeLayout.Result, states: Map<Identifier, NodeState>): List<Pair<TechTreeLayout.Edge, Boolean>> {
+        fun done(id: Identifier) = states[id] == NodeState.DONE
+        val waiting = layout.edges.filter { !done(it.from) }.mapTo(HashSet()) { it.to }
+        return layout.edges.filter { it.from in states && it.to in states }.map { it to (done(it.from) && (done(it.to) || it.to !in waiting)) }.sortedBy { it.second }
+    }
+
+    /**
      * The technology whose node is at ([mx], [my]) relative to the view's top left, among [visible].
      */
     @JvmStatic

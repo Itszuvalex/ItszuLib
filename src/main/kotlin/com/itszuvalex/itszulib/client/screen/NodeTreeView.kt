@@ -64,7 +64,7 @@ interface NodeTreeModel {
 
 /**
  * A tree of unlockable things, laid out left to right ([TechTreeLayout]): each node as its icon in a frame coloured by
- * its [NodeState], progress under it, a badge, links from what it needs (green once that is done) and a tooltip. Drag
+ * its [NodeState], progress under it, a badge, links from what it needs (green once all of that is done, or the node is) and a tooltip. Drag
  * to pan, scroll to pan up and down (with shift, sideways); clicking a node calls [onSelect], right-clicking it
  * [onAlternate]. It opens centred on [selected], if any, which is drawn with a white frame, or else on what glows. [TechTreeView] shows tech
  * trees with it; mods can show their own trees (skills, talents) through a [NodeTreeModel]. An [expandable] one has a
@@ -153,10 +153,8 @@ open class NodeTreeView @JvmOverloads constructor(
         ScreenStyle.frame(graphics, x, y, width, height)
         graphics.fill(x, y, x + width, y + height, BACKGROUND)
         graphics.enableScissor(x, y, x + width, y + height)
-        for (edge in layout.edges) {
-            val from = looks[edge.from] ?: continue
-            if (edge.to !in looks) continue
-            drawEdge(graphics, layout, edge, if (from.state == NodeState.DONE) EDGE_DONE else EDGE)
+        for ((edge, green) in TechTreeGeometry.edgesToDraw(layout, looks.mapValues { it.value.state })) {
+            drawEdge(graphics, layout, edge, if (green) EDGE_DONE else EDGE)
         }
         for ((a, b) in TechTreeGeometry.exclusiveLinks(layout, looks.mapValues { it.value.exclusiveGroup })) drawExclusive(graphics, layout, a, b)
         val chosen = selected()
