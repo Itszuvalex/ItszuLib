@@ -206,7 +206,8 @@ abstract class FragNetworkedWire<C : FragNetworkedWire<C, N>, N : TileNetwork<C,
     private fun link(face: Direction, other: C) {
         setConnected(face, true)
         other.setConnected(face.opposite, true)
-        val network = currentNetwork ?: other.getNetwork() ?: newNetwork()
+        // The larger network takes the smaller over, so that a long line loading block by block does not move the whole line each time.
+        val network = listOfNotNull(currentNetwork, other.getNetwork()).maxByOrNull { it.size() } ?: newNetwork()
         network.addConnectionNodes(self(), other)
     }
 

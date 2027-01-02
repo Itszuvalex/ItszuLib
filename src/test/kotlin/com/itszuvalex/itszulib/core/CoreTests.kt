@@ -440,6 +440,37 @@ class NetworkTest {
     }
 
     @Test
+    fun Split_PiecesKeepTheirOwnConnections() {
+        val state = TestState()
+        val nodes = (0..6).map { state.createNode(BlockPos(it, 0, 0)) }
+        nodes.forEach(state.network::addNode)
+        state.network.removeNode(nodes[3])
+        for (piece in listOf(nodes.subList(0, 3), nodes.subList(4, 7))) {
+            val network = piece[0].getNetwork()!!
+            Assertions.assertEquals(3, network.size())
+            Assertions.assertEquals(setOf(piece[0].getLoc() to piece[1].getLoc(), piece[1].getLoc() to piece[2].getLoc()), network.getEdges().map { it.a to it.b }.toSet())
+        }
+    }
+
+    @Test
+    fun Revision_ChangesWithTheShapeOnly() {
+        val state = TestState()
+        val nodes = (0..1).map { state.createNode(BlockPos(it, 0, 0)) }
+        val seen = HashSet<Int>()
+        fun changed(what: String) = Assertions.assertTrue(seen.add(state.network.revision), what)
+        changed("empty")
+        state.network.addNode(nodes[0])
+        changed("a node")
+        state.network.addNode(nodes[1])
+        changed("a second, connected")
+        state.network.addNode(nodes[1])
+        state.network.getEdges().toList()
+        Assertions.assertFalse(seen.add(state.network.revision), "nothing new")
+        state.network.removeNode(nodes[1])
+        changed("one gone")
+    }
+
+    @Test
     fun Explore_VeryLongChain_NoStackOverflow() {
         val state = TestState()
         val length = 100_000

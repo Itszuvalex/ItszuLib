@@ -63,10 +63,16 @@ open class BlockEntityCore(type: BlockEntityType<*>, pos: BlockPos, state: Block
 
     override fun blockEntity(): IBlockEntity = this
 
-    override fun markDirty() = setChanged()
+    /**
+     * Flags the chunk for saving. Vanilla's [setChanged] also has comparators around the block look at it again, at the
+     * cost of several block lookups: only done if there is something for them to read, as machines call this every tick.
+     */
+    override fun markDirty() {
+        if (blockState.hasAnalogOutputSignal()) setChanged() else level?.blockEntityChanged(worldPosition)
+    }
 
     override fun markDirtyAndSync() {
-        setChanged()
+        markDirty()
         val lvl = level
         if (lvl != null && !lvl.isClientSide && handlesScope(NBTSerializationScope.DESCRIPTION)) {
             val state = blockState
@@ -270,7 +276,9 @@ abstract class TickableEntityBlockCore<T : TickableBlockEntityCore>(
     override fun <E : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<E>): BlockEntityTicker<E>? {
         if (type !== typeSupplier()) return null
         if (!hasTicker(SidedHelper.sideFromIsClient(level.isClientSide))) return null
-        return BlockEntityTicker { lvl, pos, st, be -> (be as IBlockEntityTickable).tick(ILevel.of(lvl), pos, st) }
+        // Wrapped once: a ticker only ever ticks in the level it was made for.
+        val wrapped = ILevel.of(level)
+        return BlockEntityTicker { _, pos, st, be -> (be as IBlockEntityTickable).tick(wrapped, pos, st) }
     }
 
     /**
