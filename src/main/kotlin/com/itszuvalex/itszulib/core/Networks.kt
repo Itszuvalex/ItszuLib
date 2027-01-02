@@ -239,6 +239,10 @@ abstract class TileNetwork<C : INetworkNode<C, N>, N : TileNetwork<C, N>>(privat
     private val connectionMap = HashMap<Loc4, MutableSet<Loc4>>()
     private val locationTracker = LocationTracker()
 
+    /** Goes up whenever a node or connection is added or removed: compare it to know whether what was worked out from them still holds. */
+    var revision = 0
+        private set
+
     abstract fun networkModule(): IModule<C>
 
     override fun ID(): Int = id
@@ -330,6 +334,7 @@ abstract class TileNetwork<C : INetworkNode<C, N>, N : TileNetwork<C, N>>(privat
         nodeLocSet.forEach { a ->
             // Realize the list, as we're about to modify the underlying structure.
             getConnections(a)?.toList()?.forEach { c -> removeConnectionBatch(a, c) }
+            revision++
             nodeMap.remove(a)?.let(removed::add)
             locationTracker.removeLocation(a)
         }
@@ -355,11 +360,11 @@ abstract class TileNetwork<C : INetworkNode<C, N>, N : TileNetwork<C, N>>(privat
         // Only split if necessary
         if (networks.size <= 1) return
 
-        val edgeTuples = getEdges().toHashSet()
         networks.forEach { networkNodes ->
             val network = createWithNodesAndEdges(
                 networkNodes.asSequence().mapNotNull { nodeMap[it] },
-                edgeTuples.asSequence().filter { it.a in networkNodes },
+                // A piece's connections all stay within it.
+                networkNodes.asSequence().flatMap { a -> connectionMap[a].orEmpty().asSequence().filter { a < it }.map { NetworkEdge(a, it) } },
             )
             network.onSplit(castThis())
             network.register()
@@ -382,6 +387,7 @@ abstract class TileNetwork<C : INetworkNode<C, N>, N : TileNetwork<C, N>>(privat
     override fun onTakeover(network: N) {}
 
     override fun clear() {
+        revision++
         nodeMap.clear()
         connectionMap.clear()
         locationTracker.clear()
@@ -410,6 +416,7 @@ abstract class TileNetwork<C : INetworkNode<C, N>, N : TileNetwork<C, N>>(privat
     private fun getModForLoc(loc: Loc4): C? = loc.getIBlockEntity(false)?.getModule(networkModule(), null)
 
     private fun addConnectionSilently(a: Loc4, b: Loc4) {
+        revision++
         connectionMap.getOrPut(a, ::HashSet).add(b)
         connectionMap.getOrPut(b, ::HashSet).add(a)
     }
@@ -442,6 +449,7 @@ abstract class TileNetwork<C : INetworkNode<C, N>, N : TileNetwork<C, N>>(privat
     }
 
     private fun removeConnectionsSilently(a: Loc4, b: Loc4) {
+        revision++
         removeAndCleanupConnection(a, b)
         removeAndCleanupConnection(b, a)
     }
@@ -453,6 +461,7 @@ abstract class TileNetwork<C : INetworkNode<C, N>, N : TileNetwork<C, N>>(privat
     }
 
     private fun addNodeSilently(node: C) {
+        revision++
         nodeMap[node.getLoc()] = node
         node.setNetwork(castThis())
         locationTracker.trackLocation(node.getLoc())

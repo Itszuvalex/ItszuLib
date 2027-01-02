@@ -614,3 +614,17 @@ Femtocraft's hives (its DECISIONS D29) need several pieces that are not about hi
   is known and keeps the larger counts. `/itszulib knowledge list|learn|forget` for testing.
 - `NodeTreeView`: `NodeLook.requirements` (icons with numbers under the node, green or red, repeated in the tooltip) and
   `exclusiveGroup` (a dashed bracket beside nodes of which only one can be had).
+
+## D25. What runs every tick stays cheap — DECIDED (maintainer, 2027-01-02; details proposed)
+
+"We don't want to overload clients with data on login, and we don't want to slow the server down." Measured with Femtocraft's
+`tools/bench.sh` (a base of 2,300 conduits and 300 machines); what ItszuLib changed for it:
+
+- `BlockEntityCore.markDirty()` flags the chunk for saving and has comparators look again only if the block has an analog
+  output (`hasAnalogOutputSignal`). Vanilla's `setChanged()` always does, which cost machines that call it every tick more than
+  their own work. So blocks beside it no longer get NeoForge's `onNeighborChange` when contents change, unless the block has an
+  analog output; call `setChanged()` where that is wanted.
+- Tickers wrap their level once and not every tick.
+- `TileNetwork.revision` goes up with every node or connection added or removed: compare it instead of the network's shape
+  when something worked out from it (a spanning tree) is kept. A split gives each piece its connections without going
+  through all of them per piece, and a wire that links two networks keeps the larger.

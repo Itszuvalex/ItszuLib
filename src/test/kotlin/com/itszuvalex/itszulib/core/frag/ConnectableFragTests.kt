@@ -167,6 +167,19 @@ class FragNetworkedWireTest {
         assertNull(b.getNetwork())
     }
 
+    /** A wire joining a line joins the line's network, whichever of the two asks. */
+    @Test
+    fun Load_NextToALongerLine_TheLinesNetworkStays() {
+        val a = wire(at(0))
+        wire(at(1))
+        val line = a.getNetwork()
+        val c = wire(at(2))
+        assertSame(line, a.getNetwork())
+        assertSame(line, c.getNetwork())
+        assertEquals(3, line!!.size())
+        assertEquals(1, manager.networkCount())
+    }
+
     /**
      * Regression: 1.12.2's `removePersistedConnection` cleared only its own flag, so the neighbour reconnected the next
      * time it loaded.
